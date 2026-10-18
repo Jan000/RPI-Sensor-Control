@@ -39,3 +39,17 @@ destillator_set_warnings(destillator_storage)
 add_library(destillator_notify STATIC notify/ntfy_notifier.cpp)
 target_link_libraries(destillator_notify PUBLIC destillator_core PRIVATE CURL::libcurl)
 destillator_set_warnings(destillator_notify)
+
+# --- api: HTTP/WebSocket-Server (Drogon) ------------------------------------------
+add_library(destillator_api STATIC api/json.cpp api/server.cpp app/runtime.cpp app/sensor_poller.cpp)
+target_link_libraries(destillator_api PUBLIC
+  destillator_hal destillator_storage destillator_notify Drogon::Drogon)
+target_compile_definitions(destillator_api PRIVATE DESTILLATOR_VERSION="${PROJECT_VERSION}")
+destillator_set_warnings(destillator_api)
+
+# --- Programm --------------------------------------------------------------------
+add_executable(destillator app/main.cpp)
+target_link_libraries(destillator PRIVATE destillator_api CLI11::CLI11 PkgConfig::SYSTEMD)
+target_compile_definitions(destillator PRIVATE DESTILLATOR_VERSION="${PROJECT_VERSION}")
+destillator_set_warnings(destillator)
+install(TARGETS destillator RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

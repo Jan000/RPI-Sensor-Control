@@ -1,0 +1,106 @@
+# Destillator – Konfiguration (/etc/destillator/config.toml)
+#
+# Statische Hardware-/Server-Einstellungen. Anzeigenamen, Regeln und Relais-Modi
+# werden zur Laufzeit über die Oberfläche geändert und in der Datenbank gespeichert.
+# Nach Änderungen: sudo systemctl restart destillator
+
+[server]
+# Nur lokal lauschen: Display (Kiosk) und Tailscale (tailscale serve) greifen über
+# localhost zu. Für Zugriff aus dem LAN "0.0.0.0" eintragen.
+host = "0.0.0.0"
+port = 8080
+web_root = "web/dist"
+threads = 2
+
+[auth]
+# Zugangs-Token für alle API-Aufrufe (Kiosk erhält beim Setup ein eigenes Token).
+enabled = true
+
+[storage]
+path = "build/dev-data/destillator.db"
+flush_interval_s = 10       # Messwerte gebündelt schreiben (schont die SD-Karte)
+raw_interval_s = 5          # Rohdaten-Abtastung je Kanal
+raw_retention_days = 7
+aggregate_retention_days = 365
+
+[hal]
+backend = "mock"
+gpio_chip = "/dev/gpiochip0"
+spi_device = "/dev/spidev0.0"   # dtoverlay=spi0-0cs: Chip-Select per GPIO (s.u.)
+spi_speed_hz = 1000000
+i2c_device = "/dev/i2c-1"
+
+[notify]
+renotify_cooldown_s = 300   # gleiche Warnung frühestens nach 5 min erneut pushen
+
+[notify.ntfy]
+enabled = false
+server = "https://ntfy.sh"
+topic = ""                  # geheim halten – wer das Topic kennt, liest mit
+# Optionales Zugangs-Token: Umgebungsvariable DESTILLATOR_NTFY_TOKEN in
+# /etc/destillator/secrets.env
+
+# --- Sensoren --------------------------------------------------------------------
+# MAX31865: alle Boards an SPI0 (SCLK=GPIO11, MOSI=GPIO10, MISO=GPIO9),
+# je Board ein eigener Chip-Select-Pin.
+[[sensors]]
+id = "pt100_1"
+name = "PT100 1"
+driver = "max31865"
+interval_s = 1.0
+[sensors.options]
+cs_pin = 8          # Pin 24
+wires = 3           # 2-, 3- oder 4-Leiter (Lötbrücken auf dem Board beachten!)
+r_ref = 430.0       # Referenzwiderstand (Adafruit PT100-Board: 430 Ω)
+r_nominal = 100.0
+filter_hz = 50
+
+[[sensors]]
+id = "pt100_2"
+name = "PT100 2"
+driver = "max31865"
+[sensors.options]
+cs_pin = 7          # Pin 26
+wires = 3
+
+[[sensors]]
+id = "pt100_3"
+name = "PT100 3"
+driver = "max31865"
+[sensors.options]
+cs_pin = 25         # Pin 22
+wires = 3
+
+[[sensors]]
+id = "pt100_4"
+name = "PT100 4"
+driver = "max31865"
+[sensors.options]
+cs_pin = 24         # Pin 18
+wires = 3
+
+# BMP280 an I2C1 (SDA=GPIO2/Pin 3, SCL=GPIO3/Pin 5)
+[[sensors]]
+id = "bmp280"
+name = "Umgebung"
+driver = "bmp280"
+interval_s = 2.0
+[sensors.options]
+address = 0x76      # SDO an GND = 0x76, an 3V3 = 0x77
+
+# --- Relais ----------------------------------------------------------------------
+[[relays]]
+id = "relay_1"
+name = "Relais 1"
+pin = 17            # Pin 11
+active_high = true  # viele Relaismodule schalten bei LOW → dann false
+safe_state = false  # Zustand bei Start, Stopp und Sensorstörung
+
+[[relays]]
+id = "relay_2"
+name = "Relais 2"
+pin = 27            # Pin 13
+active_high = true
+safe_state = false
+
+# GPIO18 (Pin 12, PWM0) ist für ein späteres SSR (PID-Regelung) reserviert.
