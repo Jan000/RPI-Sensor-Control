@@ -65,6 +65,16 @@ der Standard der mitgelieferten Konfiguration (BCM-Nummer, in Klammern der physi
 - **Netzspannung (230 V)** nur mit dafür zugelassenen Modulen, ausreichenden
   Kriechstrecken, Sicherung und durch eine Elektrofachkraft anschließen.
 
+## Uhrzeit (wichtig für Verlauf und Warnungen)
+
+Der Pi 2B hat keine Echtzeituhr. Ohne Internet (NTP) läuft die Uhr nach jedem Neustart
+ab dem letzten gespeicherten Zeitpunkt weiter und geht damit falsch – Zeitstempel im
+Verlauf und in Warnungen stimmen dann nicht. Abhilfe:
+
+- Internetzugang für den Pi (wird für ntfy und Tailscale ohnehin benötigt), oder
+- ein RTC-Modul mit DS3231 an I2C1 (parallel zum BMP280, Adresse 0x68) und
+  `dtoverlay=i2c-rtc,ds3231` in `/boot/firmware/config.txt`.
+
 ## Inbetriebnahme prüfen
 
 ```sh
