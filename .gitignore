@@ -21,3 +21,6 @@ local/
 .vscode/
 Thumbs.db
 .DS_Store
+
+# Werkzeuge
+.playwright-mcp/
