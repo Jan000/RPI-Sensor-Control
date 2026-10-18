@@ -29,6 +29,10 @@ for _ in $(seq 50); do curl -sf "$base/health" >/dev/null && break; sleep 0.2; d
 expect "health ohne Token" 200 "$base/health"
 expect "state ohne Token abgelehnt" 401 "$base/state"
 expect "state mit falschem Token abgelehnt" 401 -H "Authorization: Bearer falsch" "$base/state"
+ws_headers=(-H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13"
+            -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" --max-time 2)
+expect "WebSocket ohne Token abgelehnt" 401 "${ws_headers[@]}" "$base/ws"
+expect "WebSocket mit Token" 101 "${ws_headers[@]}" "$base/ws?token=$token"
 sleep 2
 expect "Kanäle" 200 "${auth[@]}" "$base/channels"
 grep -q '"status":"ok"' /tmp/body || fail "Kanäle liefern keine Messwerte"
