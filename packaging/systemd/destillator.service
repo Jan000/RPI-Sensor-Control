@@ -1,0 +1,48 @@
+[Unit]
+Description=Destillator – Temperaturüberwachung und -steuerung
+Documentation=file:///usr/share/doc/destillator/README.md
+After=network.target time-sync.target
+
+[Service]
+Type=notify
+User=destillator
+Group=destillator
+SupplementaryGroups=gpio spi i2c
+EnvironmentFile=-/etc/destillator/secrets.env
+ExecStart=/usr/bin/destillator run
+# Relais auch nach Absturz/Kill in den sicheren Zustand schalten
+ExecStopPost=/usr/bin/destillator safe-state
+Restart=always
+RestartSec=3
+# 78 = Konfigurationsfehler: nicht endlos neu starten
+RestartPreventExitStatus=78
+WatchdogSec=30
+TimeoutStopSec=30
+StateDirectory=destillator
+StateDirectoryMode=0750
+
+# Härtung
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+DevicePolicy=closed
+DeviceAllow=char-gpiochip rw
+DeviceAllow=char-spi rw
+DeviceAllow=char-i2c rw
+
+[Install]
+WantedBy=multi-user.target

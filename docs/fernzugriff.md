@@ -1,0 +1,64 @@
+# Fernzugriff und Benachrichtigungen
+
+## Tailscale
+
+Der Destillator lauscht nur auf `127.0.0.1:8080`. Aus dem Internet ist der Pi nicht
+erreichbar – es gibt kein Port-Forwarding. Zugriff von unterwegs läuft über
+[Tailscale](https://tailscale.com) (WireGuard-VPN): nur Geräte im eigenen Tailnet
+kommen an die Oberfläche, `tailscale serve` stellt sie dort per HTTPS mit gültigem
+Zertifikat bereit.
+
+Das Tailscale-Paket ist im Offline-Bundle enthalten und wird von `install.sh`
+installiert. Die **Anmeldung** braucht einmalig Internet:
+
+```sh
+sudo tailscale up --hostname=destillator     # Link im Browser bestätigen
+sudo tailscale serve --bg 8080               # HTTPS im Tailnet
+tailscale serve status                       # zeigt die Adresse
+```
+
+Alternativ direkt bei der Installation mit einem Auth-Key aus der Tailscale-Konsole:
+`sudo ./install.sh --tailscale-authkey tskey-auth-…`
+
+Handy: Tailscale-App installieren, mit demselben Konto anmelden, dann
+`https://destillator.<tailnet>.ts.net/` öffnen. Tipp: In der Tailscale-Konsole für den
+Pi „Disable key expiry“ setzen, sonst muss er sich nach 180 Tagen neu anmelden.
+
+## Zugangs-Tokens
+
+Zusätzlich zum VPN verlangt jede API-Anfrage ein Token (Defense in Depth).
+
+- `install.sh` erzeugt ein Token „Installation“ (Ausgabe am Ende, gespeichert in
+  `/root/destillator-admin-token`) und ein eigenes Token für das Display.
+- Weitere Tokens: Oberfläche → System → Zugangs-Tokens, oder
+  `sudo -u destillator destillator token create Handy`
+- Widerrufen: in der Oberfläche oder `… token revoke <id>`
+
+Die Oberfläche fragt beim ersten Aufruf nach dem Token und speichert es im Browser.
+
+## Push-Benachrichtigungen (ntfy)
+
+Warnungen aus Regeln und Sensorstörungen werden über [ntfy](https://ntfy.sh) als
+Push-Nachricht verschickt – auch wenn keine App geöffnet ist.
+
+1. ntfy-App installieren (Play Store / F-Droid).
+2. Ein schwer zu erratendes Topic wählen, z.B. `destillator-7f3k9q2m`
+   (auf ntfy.sh kann jeder, der das Topic kennt, mitlesen).
+3. In der App das Topic abonnieren.
+4. Auf dem Pi aktivieren – bei der Installation `--ntfy-topic <topic>` oder in
+   `/etc/destillator/config.toml`:
+   ```toml
+   [notify.ntfy]
+   enabled = true
+   server = "https://ntfy.sh"
+   topic = "destillator-7f3k9q2m"
+   ```
+   Für geschützte Topics/eigenen Server: `DESTILLATOR_NTFY_TOKEN=…` in
+   `/etc/destillator/secrets.env`.
+5. `sudo systemctl restart destillator`, dann in der Oberfläche unter System
+   „Testbenachrichtigung senden“.
+
+Prioritäten: Info = 3, Warnung = 4, Kritisch (z.B. Sensorstörung) = 5. Dieselbe Warnung
+wird frühestens nach `renotify_cooldown_s` (Standard 5 min) erneut gesendet.
+
+Der Pi braucht für Push eine Internetverbindung (ausgehend, HTTPS).

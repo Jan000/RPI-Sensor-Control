@@ -1,0 +1,8 @@
+.git
+.env.local
+build
+packaging/out
+web/node_modules
+web/dist
+.playwright-mcp
+local

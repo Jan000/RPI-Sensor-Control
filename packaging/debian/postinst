@@ -1,0 +1,26 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "configure" ]; then
+  if ! getent passwd destillator >/dev/null; then
+    adduser --system --group --home /var/lib/destillator --no-create-home \
+      --gecos "Destillator" destillator
+  fi
+  for g in gpio spi i2c; do
+    if getent group "$g" >/dev/null; then
+      adduser destillator "$g" >/dev/null
+    fi
+  done
+  install -d -m 0755 /etc/destillator
+  if [ ! -e /etc/destillator/config.toml ]; then
+    install -m 0644 /usr/share/destillator/destillator.toml /etc/destillator/config.toml
+  fi
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload >/dev/null || true
+    # Bei Updates den laufenden Dienst neu starten
+    if systemctl is-active --quiet destillator; then
+      systemctl restart destillator || true
+    fi
+  fi
+fi
+exit 0

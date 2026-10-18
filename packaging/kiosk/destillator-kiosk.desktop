@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Destillator Kiosk
+Comment=Destillator-Oberfläche im Vollbild
+Exec=/usr/lib/destillator/destillator-kiosk.sh
+X-GNOME-Autostart-enabled=true
+NoDisplay=true
