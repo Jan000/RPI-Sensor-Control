@@ -81,6 +81,31 @@ export interface TokenInfo {
   token?: string;
 }
 
+export interface NetworkStatus {
+  wifi: {
+    available: boolean;
+    connected: boolean;
+    ssid: string | null;
+    signal: number | null;
+    ip: string | null;
+  };
+  ethernet: { connected: boolean; ip: string | null };
+}
+
+export interface Status {
+  time: { synchronized: boolean; source: 'ntp' | 'rtc' | 'local'; rtc_present: boolean };
+  network: NetworkStatus;
+}
+
+export interface WifiNetwork {
+  ssid: string;
+  signal: number;
+  secured: boolean;
+  supported: boolean;
+  active: boolean;
+  known: boolean;
+}
+
 /** Zeitreihe: [ts, avg, min, max] */
 export type HistoryPoint = [number, number, number, number];
 
@@ -103,6 +128,16 @@ export class ApiError extends Error {
 const TOKEN_KEY = 'destillator.token';
 
 const THEME_KEY = 'destillator.theme';
+const KIOSK_KEY = 'destillator.kiosk';
+
+/** Läuft die Oberfläche auf dem Touch-Display (Bildschirmtastatur nötig)? */
+export function isKiosk(): boolean {
+  try {
+    return localStorage.getItem(KIOSK_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Parameter aus dem URL-Fragment übernehmen (z.B. vom Kiosk-Start):
@@ -112,7 +147,9 @@ export function initFromHash(): void {
   const params = new URLSearchParams(location.hash.replace(/^#/, ''));
   const token = params.get('token');
   const theme = params.get('theme');
+  const kiosk = params.get('kiosk');
   try {
+    if (kiosk !== null) localStorage.setItem(KIOSK_KEY, kiosk === '1' ? '1' : '0');
     if (theme === 'dark' || theme === 'light') localStorage.setItem(THEME_KEY, theme);
     const stored = localStorage.getItem(THEME_KEY);
     if (stored) document.documentElement.dataset.theme = stored;
@@ -122,7 +159,7 @@ export function initFromHash(): void {
   if (token) {
     setToken(token);
   }
-  if (token || theme) {
+  if (token || theme || kiosk !== null) {
     history.replaceState(null, '', location.pathname + location.search);
   }
 }
@@ -185,6 +222,12 @@ export const api = {
   tokens: () => request<TokenInfo[]>('GET', '/tokens'),
   createToken: (name: string) => request<TokenInfo>('POST', '/tokens', { name }),
   revokeToken: (id: number) => request<unknown>('DELETE', `/tokens/${id}`),
+  status: () => request<Status>('GET', '/status'),
+  wifiNetworks: (rescan: boolean) =>
+    request<WifiNetwork[]>('GET', `/network/wifi${rescan ? '?rescan=1' : ''}`),
+  wifiConnect: (ssid: string, password: string) =>
+    request<NetworkStatus>('POST', '/network/wifi/connect', { ssid, password }),
+  wifiForget: (ssid: string) => request<NetworkStatus>('POST', '/network/wifi/forget', { ssid }),
 };
 
 export function websocketUrl(): string {

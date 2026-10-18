@@ -19,7 +19,10 @@ Runtime::Runtime(AppConfig config)
       history_(std::make_unique<storage::HistoryStore>(config_.storage.path, config_.storage)),
       hardware_(std::make_unique<hal::Hardware>(config_.hal)),
       core_(std::make_unique<ThreadExecutor>()),
-      io_(std::make_unique<ThreadExecutor>()) {
+      io_(std::make_unique<ThreadExecutor>()),
+      net_(std::make_unique<ThreadExecutor>()),
+      network_(config_.hal.backend == HalConfig::Backend::Mock ? sys::createMockNetwork()
+                                                               : sys::createNetworkManager()) {
     if (config_.notify.ntfy.enabled) {
         notifier_ = std::make_unique<notify::NtfyNotifier>(config_.notify.ntfy);
     } else {
@@ -89,6 +92,8 @@ void Runtime::start() {
     };
     io_->post(purge);
     io_->scheduleEvery(std::chrono::hours{1}, purge);
+    net_->post([this] { refreshNetworkStatus(); });
+    net_->scheduleEvery(std::chrono::seconds{10}, [this] { refreshNetworkStatus(); });
     poller_->start();
     spdlog::info("Gestartet: {} Sensor(en), {} Relais", config_.sensors.size(),
                  config_.relays.size());
@@ -111,7 +116,24 @@ void Runtime::stop() {
     }
     core_->stop();
     io_->stop();
+    net_->stop();
     history_->flush();
+}
+
+sys::NetworkStatus Runtime::networkStatus() const {
+    const std::lock_guard lock{networkMutex_};
+    return networkStatus_;
+}
+
+void Runtime::refreshNetworkStatus() {
+    sys::NetworkStatus status;
+    try {
+        status = network_->status();
+    } catch (const sys::NetworkError& e) {
+        spdlog::debug("Netzwerkstatus nicht verfügbar: {}", e.what());
+    }
+    const std::lock_guard lock{networkMutex_};
+    networkStatus_ = status;
 }
 
 bool Runtime::pollerAlive(Duration maxAge) const {

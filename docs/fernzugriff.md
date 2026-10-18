@@ -1,5 +1,20 @@
 # Fernzugriff und Benachrichtigungen
 
+## WLAN einrichten
+
+Am Display auf das Netzwerksymbol oben rechts tippen (oder System → „WLAN einrichten“),
+Netz wählen, Passwort über die Bildschirmtastatur eingeben, „Verbinden“. Das Profil wird
+gespeichert und nach jedem Neustart automatisch verbunden.
+
+Technik: Der Dienst spricht NetworkManager über D-Bus an; die polkit-Regel
+`/usr/share/polkit-1/rules.d/50-destillator.rules` erlaubt dem Dienst-Benutzer genau
+Suchen, Verbinden und Profile verwalten. Das Passwort wird nur an NetworkManager
+übergeben, nicht protokolliert.
+
+Die Uhrzeit oben rechts ist **ausgegraut**, solange sie nicht per Internet (NTP)
+abgeglichen ist: „RTC“ = aus einer Echtzeituhr, „?“ = weder Internet noch Echtzeituhr
+(Zeitstempel können falsch sein). Antippen zeigt die Erklärung.
+
 ## Tailscale
 
 Der Destillator lauscht nur auf `127.0.0.1:8080`. Aus dem Internet ist der Pi nicht

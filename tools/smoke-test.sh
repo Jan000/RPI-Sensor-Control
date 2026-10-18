@@ -58,6 +58,17 @@ expect "unbekanntes Relais" 404 "${auth[@]}" -X PUT "$base/relays/nope/state" -d
 expect "Kanal umbenennen" 200 "${auth[@]}" -X PATCH "$base/channels/pt100_1.temperature" -d '{"name": "Kolonne"}'
 expect "Regel löschen" 200 "${auth[@]}" -X DELETE "$base/rules/$rule_id"
 expect "Systeminfo" 200 "${auth[@]}" "$base/system"
+expect "Status (Zeit, Netzwerk)" 200 "${auth[@]}" "$base/status"
+grep -q '"time":{"rtc_present"' /tmp/body || fail "Zeitstatus fehlt"
+expect "WLAN-Liste" 200 "${auth[@]}" "$base/network/wifi"
+grep -q '"ssid":"Werkstatt"' /tmp/body || fail "simulierte Netze fehlen"
+expect "WLAN falsches Passwort" 422 "${auth[@]}" -X POST "$base/network/wifi/connect" \
+  -d '{"ssid": "Werkstatt", "password": "falsch123"}'
+expect "WLAN verbinden" 200 "${auth[@]}" -X POST "$base/network/wifi/connect" \
+  -d '{"ssid": "Werkstatt", "password": "geheim123"}'
+grep -q '"connected":true,"ip":"192.168.178.42"' /tmp/body || fail "WLAN nicht verbunden"
+expect "WLAN vergessen" 200 "${auth[@]}" -X POST "$base/network/wifi/forget" -d '{"ssid": "Werkstatt"}'
+expect "WLAN ohne SSID" 400 "${auth[@]}" -X POST "$base/network/wifi/connect" -d '{"password": "x"}'
 expect "Token-Liste" 200 "${auth[@]}" "$base/tokens"
 
 sleep 11  # ein Flush-Intervall abwarten

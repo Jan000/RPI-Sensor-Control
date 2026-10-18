@@ -28,7 +28,7 @@ HttpResponsePtr jsonResponse(const json& body, HttpStatusCode code = drogon::k20
     auto resp = drogon::HttpResponse::newHttpResponse();
     resp->setStatusCode(code);
     resp->setContentTypeCode(drogon::CT_APPLICATION_JSON);
-    resp->setBody(body.dump());
+    resp->setBody(body.dump(-1, ' ', false, json::error_handler_t::replace));
     resp->addHeader("Cache-Control", "no-store");
     return resp;
 }
@@ -183,6 +183,22 @@ private:
 }  // namespace
 
 Server::Server(app::Runtime& runtime) : rt_(runtime) {
+}
+
+template <typename Fn>
+void Server::onNetwork(Callback&& cb, Fn fn) {
+    rt_.net().post([cb = std::move(cb), fn = std::move(fn)] {
+        try {
+            cb(fn());
+        } catch (const sys::NoWifiAdapter& e) {
+            cb(errorResponse(drogon::k503ServiceUnavailable, e.what()));
+        } catch (const sys::NetworkError& e) {
+            cb(errorResponse(drogon::k422UnprocessableEntity, e.what()));
+        } catch (const std::exception& e) {
+            spdlog::error("Netzwerk-API-Fehler: {}", e.what());
+            cb(errorResponse(drogon::k500InternalServerError, "Interner Fehler"));
+        }
+    });
 }
 
 void Server::registerAuth() {
@@ -456,6 +472,66 @@ void Server::registerRoutes() {
             cb(jsonResponse({{"queued", true}}, drogon::k202Accepted));
         },
         {Post});
+
+    // --- Status, Netzwerk -----------------------------------------------------------
+    // Uhrzeit-Quelle und Netzwerkstatus für die Kopfzeile (aus dem Zwischenspeicher, sofort).
+    app.registerHandler("/api/v1/status",
+                        [this](const HttpRequestPtr&, Callback&& cb) {
+                            cb(jsonResponse({{"time", toJson(sys::readTimeStatus())},
+                                             {"network", toJson(rt_.networkStatus())}}));
+                        },
+                        {Get});
+
+    app.registerHandler("/api/v1/network/wifi",
+                        [this](const HttpRequestPtr& req, Callback&& cb) {
+                            const bool rescan = req->getParameter("rescan") == "1";
+                            onNetwork(std::move(cb), [this, rescan] {
+                                json out = json::array();
+                                for (const auto& n : rt_.network().networks(rescan)) {
+                                    out.push_back(toJson(n));
+                                }
+                                return jsonResponse(out);
+                            });
+                        },
+                        {Get});
+
+    app.registerHandler("/api/v1/network/wifi/connect",
+                        [this](const HttpRequestPtr& req, Callback&& cb) {
+                            try {
+                                const auto j = body(req);
+                                auto ssid = bodyField<std::string>(j, "ssid");
+                                auto password = j.contains("password")
+                                                    ? bodyField<std::string>(j, "password")
+                                                    : std::string{};
+                                if (ssid.empty() || ssid.size() > 32) {
+                                    throw RuleError("'ssid' muss 1-32 Zeichen lang sein");
+                                }
+                                onNetwork(std::move(cb), [this, ssid = std::move(ssid),
+                                                          password = std::move(password)] {
+                                    rt_.network().connect(ssid, password);
+                                    rt_.refreshNetworkStatus();
+                                    return jsonResponse(toJson(rt_.networkStatus()));
+                                });
+                            } catch (const RuleError& e) {
+                                cb(errorResponse(drogon::k400BadRequest, e.what()));
+                            }
+                        },
+                        {Post});
+
+    app.registerHandler("/api/v1/network/wifi/forget",
+                        [this](const HttpRequestPtr& req, Callback&& cb) {
+                            try {
+                                auto ssid = bodyField<std::string>(body(req), "ssid");
+                                onNetwork(std::move(cb), [this, ssid = std::move(ssid)] {
+                                    rt_.network().forget(ssid);
+                                    rt_.refreshNetworkStatus();
+                                    return jsonResponse(toJson(rt_.networkStatus()));
+                                });
+                            } catch (const RuleError& e) {
+                                cb(errorResponse(drogon::k400BadRequest, e.what()));
+                            }
+                        },
+                        {Post});
 
     // --- Zugangs-Tokens ------------------------------------------------------------
     app.registerHandler("/api/v1/tokens",

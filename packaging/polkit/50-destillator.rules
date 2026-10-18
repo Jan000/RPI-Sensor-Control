@@ -1,0 +1,17 @@
+// Destillator: Der Dienst-Benutzer darf WLAN suchen, Verbindungen herstellen und
+// systemweite WLAN-Profile anlegen/löschen (Einrichtung über das Touch-Display).
+polkit.addRule(function (action, subject) {
+  if (subject.user !== "destillator") {
+    return polkit.Result.NOT_HANDLED;
+  }
+  var allowed = [
+    "org.freedesktop.NetworkManager.network-control",
+    "org.freedesktop.NetworkManager.settings.modify.system",
+    "org.freedesktop.NetworkManager.wifi.scan",
+    "org.freedesktop.NetworkManager.enable-disable-wifi"
+  ];
+  if (allowed.indexOf(action.id) >= 0) {
+    return polkit.Result.YES;
+  }
+  return polkit.Result.NOT_HANDLED;
+});

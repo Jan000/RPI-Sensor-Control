@@ -40,10 +40,20 @@ add_library(destillator_notify STATIC notify/ntfy_notifier.cpp)
 target_link_libraries(destillator_notify PUBLIC destillator_core PRIVATE CURL::libcurl)
 destillator_set_warnings(destillator_notify)
 
+# --- system: Betriebssystem-Anbindung (NetworkManager per D-Bus, Zeitstatus) ------
+add_library(destillator_system STATIC
+  system/network_manager.cpp
+  system/mock_network.cpp
+  system/time_status.cpp
+)
+target_include_directories(destillator_system PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(destillator_system PUBLIC destillator_core PRIVATE PkgConfig::SYSTEMD)
+destillator_set_warnings(destillator_system)
+
 # --- api: HTTP/WebSocket-Server (Drogon) ------------------------------------------
 add_library(destillator_api STATIC api/json.cpp api/server.cpp app/runtime.cpp app/sensor_poller.cpp)
 target_link_libraries(destillator_api PUBLIC
-  destillator_hal destillator_storage destillator_notify Drogon::Drogon)
+  destillator_hal destillator_storage destillator_notify destillator_system Drogon::Drogon)
 target_compile_definitions(destillator_api PRIVATE DESTILLATOR_VERSION="${PROJECT_VERSION}")
 destillator_set_warnings(destillator_api)
 

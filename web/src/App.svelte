@@ -5,6 +5,7 @@
   import Rules from './components/Rules.svelte';
   import Settings from './components/Settings.svelte';
   import TopBar from './components/TopBar.svelte';
+  import WifiDialog from './components/WifiDialog.svelte';
   import { app } from './lib/store.svelte';
 </script>
 
@@ -25,6 +26,10 @@
       {/if}
     </main>
   </div>
+{/if}
+
+{#if app.wifiDialogOpen && !app.needsLogin}
+  <WifiDialog />
 {/if}
 
 {#if app.toast}

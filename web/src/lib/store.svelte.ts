@@ -9,6 +9,7 @@ import {
   type Alarm,
   type Channel,
   type Relay,
+  type Status,
   type Rule,
   type WsMessage,
 } from './api';
@@ -30,6 +31,9 @@ class AppState {
   rules = $state<Rule[]>([]);
   alarms = $state<Alarm[]>([]);
   toast = $state<{ text: string; error: boolean } | null>(null);
+  /** Uhrzeit-Quelle und Netzwerk (Kopfzeile), alle 10 s aktualisiert. */
+  status = $state<Status | null>(null);
+  wifiDialogOpen = $state(false);
 
   /** Letzte Messwerte je Kanal (für Mini-Verläufe), max. 10 min. */
   trend = $state<Record<string, number[]>>({});
@@ -97,6 +101,7 @@ class AppState {
     try {
       this.#apply(await api.state());
       this.#connect();
+      this.#pollStatus();
     } catch (e) {
       this.#handleError(e);
       if (!(e instanceof ApiError && e.status === 401)) {
@@ -164,6 +169,23 @@ class AppState {
         break;
       }
     }
+  }
+
+  #statusTimer: ReturnType<typeof setInterval> | undefined;
+
+  /** Status sofort neu laden (z.B. nach WLAN-Änderungen). */
+  async refreshStatus(): Promise<void> {
+    try {
+      this.status = await api.status();
+    } catch {
+      // Verbindungsfehler zeigt bereits der WebSocket-Indikator
+    }
+  }
+
+  #pollStatus(): void {
+    clearInterval(this.#statusTimer);
+    void this.refreshStatus();
+    this.#statusTimer = setInterval(() => void this.refreshStatus(), 10_000);
   }
 
   async #refreshRules(): Promise<void> {

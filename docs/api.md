@@ -37,6 +37,10 @@ Fehler: `{"error": "<Text>"}` mit 400 (ungültige Eingabe), 401, 404, 500, 503 (
 | GET | `/alarms` | letzte 100 Alarme; `?active=1` nur aktive |
 | POST | `/alarms/{id}/ack` | Alarm quittieren |
 | POST | `/notifications/test` | Testnachricht über ntfy (202) |
+| GET | `/status` | Uhrzeit-Quelle und Netzwerkstatus (zwischengespeichert, alle 10 s aktualisiert) |
+| GET | `/network/wifi?rescan=1` | sichtbare WLANs; `rescan=1` sucht neu (einige Sekunden) |
+| POST | `/network/wifi/connect` | `{"ssid", "password"}` – verbindet und speichert das Profil |
+| POST | `/network/wifi/forget` | `{"ssid"}` – gespeichertes Profil löschen |
 | GET / POST | `/tokens` | Tokens auflisten / erzeugen (`{"name"}`, Antwort enthält einmalig `token`) |
 | DELETE | `/tokens/{id}` | Token widerrufen |
 
@@ -67,6 +71,24 @@ Fehler: `{"error": "<Text>"}` mit 400 (ungültige Eingabe), 401, 404, 500, 503 (
 Semantik: Die Regel wird aktiv, wenn die Bedingung `delay_s` Sekunden ununterbrochen
 erfüllt ist, und hebt sich erst auf, wenn der Wert die Schwelle um `hysteresis`
 zurück kreuzt. `notify: null` = keine Warnung. Mindestens eine Aktion ist Pflicht.
+
+**Status**
+```json
+{"time": {"synchronized": false, "source": "ntp|rtc|local", "rtc_present": false},
+ "network": {"wifi": {"available": true, "connected": true, "ssid": "Werkstatt",
+                      "signal": 64, "ip": "192.168.178.42"},
+             "ethernet": {"connected": true, "ip": "192.168.137.10"}}}
+```
+`source`: `ntp` = per Internet abgeglichen, `rtc` = Echtzeituhr ohne Abgleich,
+`local` = weder noch (Pi 2B ohne RTC und ohne Internet – Zeit unzuverlässig).
+
+**WLAN-Netz**
+```json
+{"ssid": "Werkstatt", "signal": 64, "secured": true, "supported": true,
+ "active": false, "known": false}
+```
+Fehler beim Verbinden: 422 mit Meldung (z.B. falsches Passwort), 503 ohne WLAN-Adapter.
+Unterstützt werden offene Netze, WPA/WPA2-PSK und WPA3-SAE (kein WEP, kein Enterprise).
 
 **Alarm**
 ```json

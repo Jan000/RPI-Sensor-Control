@@ -72,6 +72,37 @@
   </section>
 
   <section class="card">
+    <h2>Netzwerk &amp; Uhrzeit</h2>
+    {#if app.status}
+      {@const n = app.status.network}
+      {@const t = app.status.time}
+      <dl>
+        <dt>WLAN</dt>
+        <dd>
+          {#if n.wifi.connected}
+            {n.wifi.ssid} · {n.wifi.signal} % · {n.wifi.ip ?? '–'}
+          {:else if n.wifi.available}
+            nicht verbunden
+          {:else}
+            kein Adapter erkannt
+          {/if}
+        </dd>
+        <dt>Kabel</dt>
+        <dd>{n.ethernet.connected ? `verbunden · ${n.ethernet.ip ?? '–'}` : 'nicht verbunden'}</dd>
+        <dt>Uhrzeit</dt>
+        <dd class:muted={!t.synchronized}>
+          {t.source === 'ntp'
+            ? 'per Internet abgeglichen'
+            : t.source === 'rtc'
+              ? 'Echtzeituhr (RTC), nicht abgeglichen'
+              : 'nicht abgeglichen (keine RTC, kein Internet)'}
+        </dd>
+      </dl>
+    {/if}
+    <button class="primary" onclick={() => (app.wifiDialogOpen = true)}>WLAN einrichten</button>
+  </section>
+
+  <section class="card">
     <h2>Benachrichtigungen</h2>
     {#if system?.notifications === 'ntfy'}
       <p class="muted">Push über ntfy ist eingerichtet.</p>

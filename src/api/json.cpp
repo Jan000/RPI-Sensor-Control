@@ -71,6 +71,36 @@ nlohmann::json toJson(const storage::TokenInfo& t) {
     };
 }
 
+nlohmann::json toJson(const sys::NetworkStatus& s) {
+    const auto text = [](const std::string& v) {
+        return v.empty() ? nlohmann::json(nullptr) : nlohmann::json(v);
+    };
+    return {
+        {"wifi",
+         {{"available", s.wifiAvailable},
+          {"connected", s.wifiConnected},
+          {"ssid", text(s.wifiSsid)},
+          {"signal", s.wifiConnected ? nlohmann::json(s.wifiSignal) : nlohmann::json(nullptr)},
+          {"ip", text(s.wifiIp)}}},
+        {"ethernet", {{"connected", s.ethernetConnected}, {"ip", text(s.ethernetIp)}}},
+    };
+}
+
+nlohmann::json toJson(const sys::WifiNetwork& n) {
+    return {
+        {"ssid", n.ssid},           {"signal", n.signal}, {"secured", n.secured},
+        {"supported", n.supported}, {"active", n.active}, {"known", n.known},
+    };
+}
+
+nlohmann::json toJson(const sys::TimeStatus& t) {
+    return {
+        {"synchronized", t.synchronized()},
+        {"source", sys::toString(t.source)},
+        {"rtc_present", t.rtcPresent},
+    };
+}
+
 nlohmann::json toJson(const Event& e) {
     return std::visit(Overloaded{
                           [](const ChannelEvent& ev) -> nlohmann::json {

@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte';
 
   import { app, type View } from '../lib/store.svelte';
+  import SignalIcon from './SignalIcon.svelte';
 
   const tabs: { view: View; label: string; icon: string }[] = [
     { view: 'overview', label: 'Übersicht', icon: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z' },
@@ -15,6 +16,26 @@
   onDestroy(() => clearInterval(timer));
 
   const openAlarms = $derived(app.alarms.filter((a) => !a.acked_at).length);
+
+  const net = $derived(app.status?.network);
+  const time = $derived(app.status?.time);
+  const netKind = $derived(
+    net?.wifi.connected ? 'wifi' : net?.ethernet.connected ? 'ethernet' : 'offline',
+  );
+  const netLabel = $derived(
+    net?.wifi.connected
+      ? `WLAN „${net.wifi.ssid ?? ''}“, ${net.wifi.signal ?? 0} %`
+      : net?.ethernet.connected
+        ? 'Netzwerkkabel verbunden'
+        : 'Keine Netzwerkverbindung',
+  );
+
+  const timeHint: Record<'ntp' | 'rtc' | 'local', string> = {
+    ntp: 'Uhrzeit per Internet (NTP) abgeglichen.',
+    rtc: 'Uhrzeit aus der Echtzeituhr (RTC) – nicht per Internet abgeglichen.',
+    local:
+      'Uhrzeit nicht abgeglichen: kein Internet und keine Echtzeituhr. Zeitstempel können falsch sein.',
+  };
 </script>
 
 <header>
@@ -44,14 +65,31 @@
         ⚠ {openAlarms}
       </button>
     {/if}
+    <button
+      class="icon-button"
+      class:offline={netKind === 'offline'}
+      onclick={() => (app.wifiDialogOpen = true)}
+      title={netLabel}
+      aria-label="{netLabel} – WLAN einrichten"
+    >
+      <SignalIcon kind={netKind} signal={net?.wifi.signal ?? null} />
+    </button>
     <span
       class="dot"
       class:online={app.connected}
       title={app.connected ? 'Verbunden' : 'Verbindung unterbrochen'}
     ></span>
-    <span class="clock tabular"
-      >{now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</span
+    <button
+      class="clock tabular"
+      class:unsynced={time !== undefined && !time.synchronized}
+      title={time ? timeHint[time.source] : ''}
+      onclick={() => time && app.notify(timeHint[time.source], !time.synchronized)}
     >
+      {#if time && !time.synchronized}
+        <span class="source">{time.source === 'rtc' ? 'RTC' : '?'}</span>
+      {/if}
+      {now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}
+    </button>
   </div>
 </header>
 
@@ -139,9 +177,45 @@
     background: var(--ok);
   }
 
+  .icon-button {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 8px;
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .icon-button.offline {
+    color: var(--text-dim);
+  }
+
   .clock {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 6px;
+    border-color: transparent;
+    background: transparent;
     font-size: 1.1rem;
     font-weight: 600;
+  }
+
+  /* Nicht abgeglichene Uhrzeit: ausgegraut, mit Quelle */
+  .clock.unsynced {
+    color: var(--text-dim);
+    font-weight: 400;
+  }
+
+  .source {
+    padding: 1px 5px;
+    border: 1px solid currentColor;
+    border-radius: 5px;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
   }
 
   /* Handy: Navigation als Leiste unten, nur Symbole */

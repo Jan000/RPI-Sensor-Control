@@ -1,5 +1,7 @@
 #pragma once
 
+#include <drogon/HttpResponse.h>
+
 #include <functional>
 
 #include "app/runtime.hpp"
@@ -18,6 +20,9 @@ public:
 private:
     void registerAuth();
     void registerRoutes();
+    /// Führt eine (blockierende) Netzwerkoperation auf dem Netzwerk-Executor aus.
+    template <typename Fn>
+    void onNetwork(std::function<void(const drogon::HttpResponsePtr&)>&& cb, Fn fn);
 
     app::Runtime& rt_;
 };

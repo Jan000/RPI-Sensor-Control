@@ -20,7 +20,7 @@ done
 # Browser bei Absturz neu starten. Speichersparende Optionen für 1 GB RAM.
 while true; do
   chromium \
-    --kiosk --app="$URL/#token=$TOKEN&theme=dark" \
+    --kiosk --app="$URL/#token=$TOKEN&theme=dark&kiosk=1" \
     --ozone-platform=wayland --lang=de \
     --noerrdialogs --disable-infobars --no-first-run \
     --disable-session-crashed-bubble --disable-features=Translate,MediaRouter \
