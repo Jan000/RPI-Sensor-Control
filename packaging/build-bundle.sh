@@ -32,8 +32,8 @@ cp "$root/packaging/bundle/install.sh" "$root/packaging/bundle/uninstall.sh" \
 chmod +x "$stage/install.sh" "$stage/uninstall.sh"
 echo "$version" > "$stage/VERSION"
 
-( cd "$stage" && find . -type f ! -name SHA256SUMS -print0 | sort -z \
-    | xargs -0 sha256sum > SHA256SUMS )
+( cd "$stage" && find . -type f -print0 | sort -z | xargs -0 sha256sum > "$out/SHA256SUMS.tmp" )
+mv "$out/SHA256SUMS.tmp" "$stage/SHA256SUMS"
 tar -C "$out" -czf "$out/$name.tar.gz" "$name"
 
 echo "==> Fertig: $out/$name.tar.gz ($(du -h "$out/$name.tar.gz" | cut -f1))"
