@@ -120,6 +120,13 @@ secrets=$CONF_DIR/secrets.env
 if [[ ! -e "$secrets" ]]; then
   echo "# Geheimnisse für den Destillator-Dienst" > "$secrets"
 fi
+if ! grep -q '^DESTILLATOR_AP_PASSWORD=' "$secrets"; then
+  # Hotspot-Passwort: 10 Zeichen ohne leicht verwechselbare Zeichen (0/o, 1/l)
+  # (endliche Eingabe – ein Abbruch per SIGPIPE würde mit pipefail das Skript beenden)
+  ap_password=$(head -c 512 /dev/urandom | LC_ALL=C tr -dc 'abcdefghijkmnpqrstuvwxyz23456789' |
+    cut -c1-10)
+  echo "DESTILLATOR_AP_PASSWORD=$ap_password" >> "$secrets"
+fi
 if [[ -n "$ntfy_token" ]]; then
   sed -i '/^DESTILLATOR_NTFY_TOKEN=/d' "$secrets"
   echo "DESTILLATOR_NTFY_TOKEN=$ntfy_token" >> "$secrets"
@@ -225,6 +232,8 @@ if [[ -n "$admin_token" ]]; then
   info "    $admin_token"
   info ""
 fi
+ap_line=$(grep '^DESTILLATOR_AP_PASSWORD=' "$secrets" | cut -d= -f2)
+info "Einrichtungs-Hotspot (ohne WLAN nach 60 s): Passwort $ap_line – wird am Display angezeigt"
 info "Weitere Tokens: sudo -u destillator destillator token create Handy"
 info "Hardware testen: sudo -u destillator destillator diag sensors"
 info "Protokoll: journalctl -u destillator -f"

@@ -1,7 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
 
-  import { ApiError, api, isKiosk, type WifiNetwork } from '../lib/api';
+  import {
+    ApiError,
+    api,
+    isKiosk,
+    lastConnectAt,
+    waitForConnectResult,
+    type WifiNetwork,
+  } from '../lib/api';
   import { app } from '../lib/store.svelte';
   import OnScreenKeyboard from './OnScreenKeyboard.svelte';
   import SignalIcon from './SignalIcon.svelte';
@@ -56,13 +63,36 @@
     busy = `Verbinde mit „${ssid}“ …`;
     error = null;
     try {
-      await api.wifiConnect(ssid, selected.secured ? password : '');
+      const previous = await lastConnectAt();
+      const res = await api.wifiConnect(ssid, selected.secured ? password : '');
+      if ('pending' in res) {
+        // Hotspot war aktiv: Verbindung läuft im Hintergrund.
+        busy = `Verbinde mit „${ssid}“ – Einrichtungs-WLAN wird dafür beendet …`;
+        const result = await waitForConnectResult(ssid, previous);
+        if (!result || !result.ok) {
+          throw new Error(result?.message ?? 'Keine Rückmeldung – Verbindung fehlgeschlagen?');
+        }
+      }
       app.notify(`Verbunden mit „${ssid}“`);
       selected = null;
       password = '';
       await Promise.all([app.refreshStatus(), load(false)]);
     } catch (e) {
       error = e instanceof Error ? e.message : 'Verbindung fehlgeschlagen';
+      await app.refreshStatus();
+    }
+    busy = null;
+  }
+
+  async function toggleAccessPoint(active: boolean): Promise<void> {
+    busy = active ? 'Starte Einrichtungs-Hotspot …' : 'Beende Hotspot …';
+    error = null;
+    try {
+      await api.setAccessPoint(active);
+      await app.refreshStatus();
+      if (!active) await load(true);
+    } catch (e) {
+      error = e instanceof Error ? e.message : 'Fehlgeschlagen';
     }
     busy = null;
   }
@@ -196,10 +226,21 @@
         {/each}
       </ul>
       <div class="buttons">
-        <button disabled={scanning} onclick={() => load(true)}>
+        {#if app.status?.ap.enabled}
+          <button onclick={() => toggleAccessPoint(!app.status?.ap.active)}>
+            {app.status?.ap.active ? 'Hotspot beenden' : 'Einrichtungs-Hotspot starten'}
+          </button>
+        {/if}
+        <button disabled={scanning || app.status?.ap.active} onclick={() => load(true)}>
           {scanning ? 'Suche …' : 'Neu suchen'}
         </button>
       </div>
+      {#if app.status?.ap.active}
+        <p class="muted hint">
+          Während der Hotspot läuft, ist keine Suche möglich – angezeigt werden die zuletzt
+          gefundenen Netze.
+        </p>
+      {/if}
     {/if}
   {/if}
 </div>
@@ -297,6 +338,11 @@
     display: flex;
     gap: 8px;
     justify-content: flex-end;
+  }
+
+  .hint {
+    margin: 0;
+    font-size: 0.85rem;
   }
 
   .error {

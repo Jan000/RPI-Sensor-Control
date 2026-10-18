@@ -4,6 +4,8 @@ set(DESTILLATOR_WEB_DIST "${PROJECT_SOURCE_DIR}/web/dist" CACHE PATH "Gebaute We
 
 install(FILES config/destillator.toml DESTINATION ${CMAKE_INSTALL_DATADIR}/destillator)
 install(FILES packaging/systemd/destillator.service DESTINATION lib/systemd/system)
+install(FILES packaging/networkmanager/destillator-captive.conf
+  DESTINATION /etc/NetworkManager/dnsmasq-shared.d)
 install(FILES packaging/polkit/50-destillator.rules DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/rules.d)
 install(PROGRAMS packaging/kiosk/destillator-kiosk.sh DESTINATION lib/destillator)
 install(FILES packaging/kiosk/destillator-kiosk.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/destillator)

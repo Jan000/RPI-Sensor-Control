@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(destillator
-  VERSION 0.2.0
+  VERSION 0.3.0
   DESCRIPTION "Temperatur-Monitoring und -Steuerung für den Raspberry Pi"
   LANGUAGES CXX)
 

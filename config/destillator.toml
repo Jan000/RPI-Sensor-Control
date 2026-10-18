@@ -40,6 +40,15 @@ topic = ""                  # geheim halten – wer das Topic kennt, liest mit
 # Optionales Zugangs-Token: Umgebungsvariable DESTILLATOR_NTFY_TOKEN in
 # /etc/destillator/secrets.env
 
+[network]
+# Ohne WLAN-Verbindung startet nach ap_delay_s ein Hotspot „Destillator-XXXX“
+# (Passwort: DESTILLATOR_AP_PASSWORD in /etc/destillator/secrets.env). Darüber lässt
+# sich das WLAN per Handy einrichten (Einrichtungsseite http://10.42.0.1).
+ap_fallback = true
+ap_ssid = ""          # leer = Destillator-XXXX aus der Maschinen-ID
+ap_delay_s = 60
+setup_port = 80
+
 # --- Sensoren --------------------------------------------------------------------
 # MAX31865: alle Boards an SPI0 (SCLK=GPIO11, MOSI=GPIO10, MISO=GPIO9),
 # je Board ein eigener Chip-Select-Pin.

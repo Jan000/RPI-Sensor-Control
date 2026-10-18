@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AccessPointBanner from './components/AccessPointBanner.svelte';
   import History from './components/History.svelte';
   import Login from './components/Login.svelte';
   import Overview from './components/Overview.svelte';
@@ -15,6 +16,7 @@
   <div class="layout">
     <TopBar />
     <main>
+      <AccessPointBanner />
       {#if app.view === 'overview'}
         <Overview />
       {:else if app.view === 'history'}

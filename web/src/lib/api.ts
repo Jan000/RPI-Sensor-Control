@@ -90,12 +90,26 @@ export interface NetworkStatus {
     ip: string | null;
   };
   ethernet: { connected: boolean; ip: string | null };
+  ap_active: boolean;
 }
 
 export interface Status {
   time: { synchronized: boolean; source: 'ntp' | 'rtc' | 'local'; rtc_present: boolean };
   network: NetworkStatus;
+  ap: { enabled: boolean; active: boolean; ssid: string };
+  last_connect: { ssid: string; ok: boolean; message: string; at: number } | null;
 }
+
+export interface AccessPoint {
+  enabled: boolean;
+  active: boolean;
+  ssid: string;
+  password: string;
+  address: string;
+}
+
+/** Antwort auf „Verbinden“: sofort verbunden oder (aus dem Hotspot heraus) im Hintergrund. */
+export type ConnectResponse = NetworkStatus | { pending: true; ssid: string };
 
 export interface WifiNetwork {
   ssid: string;
@@ -226,9 +240,51 @@ export const api = {
   wifiNetworks: (rescan: boolean) =>
     request<WifiNetwork[]>('GET', `/network/wifi${rescan ? '?rescan=1' : ''}`),
   wifiConnect: (ssid: string, password: string) =>
-    request<NetworkStatus>('POST', '/network/wifi/connect', { ssid, password }),
+    request<ConnectResponse>('POST', '/network/wifi/connect', { ssid, password }),
+  accessPoint: () => request<AccessPoint>('GET', '/network/ap'),
+  setAccessPoint: (active: boolean) =>
+    request<NetworkStatus>('POST', '/network/ap', { active }),
   wifiForget: (ssid: string) => request<NetworkStatus>('POST', '/network/wifi/forget', { ssid }),
 };
+
+/** Läuft die Seite im Einrichtungs-Hotspot (Handy ohne Zugangs-Token)? */
+export function isSetupMode(): boolean {
+  return location.hostname === '10.42.0.1' || location.hash.startsWith('#/setup');
+}
+
+/** Zeitstempel des letzten Verbindungsergebnisses (vor einem neuen Versuch merken). */
+export async function lastConnectAt(): Promise<number | null> {
+  try {
+    return (await api.status()).last_connect?.at ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Wartet nach einem „Verbinden“ im Hintergrund auf ein neues Ergebnis (Status.last_connect).
+ * ``previousAt`` ist der Stand vor dem Versuch – so ist der Vergleich unabhängig von der
+ * (ohne NTP evtl. falschen) Uhr. Liefert null bei Zeitüberschreitung.
+ */
+export async function waitForConnectResult(
+  ssid: string,
+  previousAt: number | null,
+  timeoutMs = 90_000,
+): Promise<NonNullable<Status['last_connect']> | null> {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 2000));
+    try {
+      const last = (await api.status()).last_connect;
+      if (last && last.ssid === ssid && last.at !== previousAt) {
+        return last;
+      }
+    } catch {
+      // während des Umschaltens ist der Server kurz nicht erreichbar
+    }
+  }
+  return null;
+}
 
 export function websocketUrl(): string {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';

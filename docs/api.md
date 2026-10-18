@@ -41,6 +41,8 @@ Fehler: `{"error": "<Text>"}` mit 400 (ungültige Eingabe), 401, 404, 500, 503 (
 | GET | `/network/wifi?rescan=1` | sichtbare WLANs; `rescan=1` sucht neu (einige Sekunden) |
 | POST | `/network/wifi/connect` | `{"ssid", "password"}` – verbindet und speichert das Profil |
 | POST | `/network/wifi/forget` | `{"ssid"}` – gespeichertes Profil löschen |
+| GET | `/network/ap` | Hotspot: `enabled`, `active`, `ssid`, `password`, `address` |
+| POST | `/network/ap` | `{"active": true\|false}` – Hotspot von Hand starten/beenden |
 | GET / POST | `/tokens` | Tokens auflisten / erzeugen (`{"name"}`, Antwort enthält einmalig `token`) |
 | DELETE | `/tokens/{id}` | Token widerrufen |
 
@@ -88,6 +90,13 @@ zurück kreuzt. `notify: null` = keine Warnung. Mindestens eine Aktion ist Pflic
  "active": false, "known": false}
 ```
 Fehler beim Verbinden: 422 mit Meldung (z.B. falsches Passwort), 503 ohne WLAN-Adapter.
+Läuft der Hotspot, antwortet `connect` sofort mit **202** `{"pending": true, "ssid": …}`
+(der Hotspot wird für den Versuch abgeschaltet); das Ergebnis steht danach in
+`/status` → `last_connect` (`{"ssid", "ok", "message", "at"}`).
+
+**Einrichtungs-Hotspot:** Auf `http://10.42.0.1` (Port 80, nur aus dem Hotspot) sind ohne
+Token erreichbar: `GET /health`, `GET /status`, `GET /network/wifi`,
+`POST /network/wifi/connect`. Andere Hostnamen werden auf `/#/setup` umgeleitet.
 Unterstützt werden offene Netze, WPA/WPA2-PSK und WPA3-SAE (kein WEP, kein Enterprise).
 
 **Alarm**

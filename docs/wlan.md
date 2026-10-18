@@ -1,28 +1,36 @@
-# WLAN: UGREEN AX900 (AIC8800D80) – Stand
+# WLAN: UGREEN AX900 (AIC8800D80)
 
-**Status: nicht produktiv nutzbar, Ethernet verwenden.**
+**Status: funktioniert** mit dem Treiberpaket `destillator-wifi-aic8800`, das `install.sh`
+automatisch installiert (abschaltbar mit `--no-wifi-driver`).
 
-## Befunde (Test am 18.10.2026, Kernel 6.18.50+rpt-rpi-v7)
+## Ursache der früheren Abstürze (Analyse vom 18.10.2026)
 
-1. Der Stick meldet sich zunächst als USB-Speicher `a69c:5723 "Aic MSC"` (enthält nur
-   einen Windows-Treiber). Umschalten in den WLAN-Modus funktioniert:
-   `usb_modeswitch -v 0xa69c -p 0x5723 -K` → `a69c:8d80 "AIC Wlan"`.
-2. Der Linux-Kernel enthält keinen Treiber. Der Community-Treiber
-   [radxa-pkg/aic8800](https://github.com/radxa-pkg/aic8800)
-   (Version `5.0+git20260123.5f7be68d-10`, DKMS) **kompiliert** gegen die Kernel-Header.
-3. Beim Laden des Treibers mit Firmware (`aic8800D80`) ist der Pi **neu gestartet**.
-   Ohne persistentes Journal ließ sich die Ursache nicht klären; in Frage kommen ein
-   Treiberfehler (32-Bit-ARM wird von Radxa kaum getestet) oder ein Spannungseinbruch
-   (der Pi 2B liefert über USB wenig Strom; WiFi-6-Sticks ziehen beim Start viel).
+| Befund | Bedeutung |
+|---|---|
+| `a69c:5723 "Aic MSC"` | Stick startet als USB-Speicher (Windows-Treiber); `eject` schaltet auf `a69c:8d80` |
+| `chip_id=7, chip_mcu_id = 1` | Chip-Revision mit eigener Firmware |
+| `bin upload fail: 170400, err:-32` | Standard-Firmware (z.B. radxa-pkg/aic8800) passt nicht zu `chip_mcu_id = 1` – der Upload bricht ab |
+| `aicwf_busrx_thr invoked oom-killer` | danach läuft der Treiber in eine Endlosschleife, bis der Speicher voll ist → Hänger → Watchdog-Neustart |
 
-## Mögliche nächste Schritte
+Unterspannung und der USB-Treiber des Pi (dwc_otg/dwc2 getestet) waren *nicht* die
+Ursache. Lösung: Zweig **`legacy-mcu1`** von
+[shenmintao/aic8800d80](https://github.com/shenmintao/aic8800d80) (Commit in
+`packaging/wifi-aic8800/VERSION` gepinnt). Damit lädt die Firmware, `wlan0` erscheint und
+NetworkManager übernimmt das Gerät – inklusive Access-Point-Modus (2,4/5 GHz).
 
-- Stick über einen **aktiven USB-Hub** betreiben und erneut testen (schließt die
-  Stromversorgung als Ursache aus).
-- Persistentes Journal aktivieren (`sudo mkdir -p /var/log/journal`) oder serielle
-  Konsole anschließen, um einen Kernel-Oops mitzuschneiden.
-- Alternativ einen WLAN-Stick mit In-Kernel-Treiber verwenden (z.B. MediaTek MT7601U,
-  MT7610U oder MT7612U) – funktioniert ohne Zusatzpakete.
+## Paket `destillator-wifi-aic8800`
 
-Erst wenn ein stabiler Betrieb bestätigt ist, wird die Treiberinstallation
-(usb_modeswitch-Regel, DKMS-Paket, Firmware) in das Offline-Bundle aufgenommen.
+- Treiberquellen unter `/usr/src/aic8800-<version>`, gebaut per **DKMS** – nach einem
+  Kernel-Update wird der Treiber automatisch neu übersetzt (Kernel-Header müssen
+  installiert sein; bei Raspberry Pi OS Desktop der Fall)
+- Firmware unter `/lib/firmware/aic8800D80/`
+- udev-Regel `60-destillator-aic8800.rules`: wirft den USB-Speicher aus → WLAN-Modus
+- Das Übersetzen dauert auf dem Pi 2B einige Minuten
+
+Prüfen: `dkms status aic8800`, `nmcli device` (zeigt `wlan0`), `journalctl -k | grep -i aic`.
+
+## Anderer WLAN-Stick?
+
+Sticks mit Treiber im Linux-Kernel (z.B. MediaTek MT7601U, MT7612U) funktionieren ohne
+Zusatzpaket. Für die Hotspot-Einrichtung muss der Stick den AP-Modus beherrschen
+(`nmcli -f WIFI-PROPERTIES.AP device show wlan0`).
