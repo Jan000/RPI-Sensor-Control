@@ -21,7 +21,7 @@ done
 while true; do
   chromium \
     --kiosk --app="$URL/#token=$TOKEN&theme=dark" \
-    --ozone-platform=wayland \
+    --ozone-platform=wayland --lang=de \
     --noerrdialogs --disable-infobars --no-first-run \
     --disable-session-crashed-bubble --disable-features=Translate,MediaRouter \
     --password-store=basic --disk-cache-size=10485760 \

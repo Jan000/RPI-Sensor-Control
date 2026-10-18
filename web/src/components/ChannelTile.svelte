@@ -66,6 +66,10 @@
     align-content: start;
   }
 
+  header .badge {
+    flex-shrink: 0;
+  }
+
   .tile.active {
     border-color: var(--accent);
   }
@@ -82,6 +86,7 @@
   }
 
   h2 {
+    min-width: 0;
     margin: 0;
     font-size: 1rem;
     font-weight: 600;

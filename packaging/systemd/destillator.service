@@ -20,6 +20,7 @@ WatchdogSec=30
 TimeoutStopSec=30
 StateDirectory=destillator
 StateDirectoryMode=0750
+WorkingDirectory=/var/lib/destillator
 
 # Härtung
 NoNewPrivileges=yes

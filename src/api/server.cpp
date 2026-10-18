@@ -7,6 +7,7 @@
 
 #include <array>
 #include <atomic>
+#include <filesystem>
 #include <fstream>
 
 #include "api/json.hpp"
@@ -505,6 +506,8 @@ void Server::run(const std::function<void()>& onReady) {
         .setDocumentRoot(cfg.webRoot.string())
         .setHomePage("index.html")
         .setClientMaxBodySize(64 * 1024)
+        // Keine Datei-Uploads; Drogon legt das Verzeichnis trotzdem an → beschreibbares Ziel
+        .setUploadPath((std::filesystem::temp_directory_path() / "destillator-uploads").string())
         .setIdleConnectionTimeout(120)
         .enableServerHeader(false)
         .setGzipStatic(true)

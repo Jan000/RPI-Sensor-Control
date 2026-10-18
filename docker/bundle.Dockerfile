@@ -79,6 +79,7 @@ COPY --from=build /src/build/release/*.deb /tmp/pkg/
 # Alle nicht in minbase enthaltenen Abhängigkeiten herunterladen. Auf dem Zielsystem
 # installiert apt daraus nur, was dort fehlt (bereits vorhandene, neuere Versionen bleiben).
 RUN mkdir -p /out/repo \
+ && apt-get clean \
  && apt-get install -y --download-only --no-install-recommends \
       -o Dir::Cache::archives=/var/cache/apt/archives \
       /tmp/pkg/*.deb tailscale \

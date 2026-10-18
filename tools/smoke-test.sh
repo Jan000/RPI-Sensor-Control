@@ -12,7 +12,8 @@ fail() { echo "FEHLER: $*" >&2; exit 1; }
 expect() {  # expect <beschreibung> <erwarteter-status> <curl-args...>
   local what=$1 want=$2; shift 2
   local got
-  got=$(curl -s -o /tmp/body -w '%{http_code}' "$@")
+  # || true: beim WebSocket-Upgrade endet curl per --max-time (Exit 28)
+  got=$(curl -s -o /tmp/body -w '%{http_code}' "$@" || true)
   [[ $got == "$want" ]] || { cat /tmp/body; fail "$what: HTTP $got statt $want"; }
   echo "ok  $what"
 }
