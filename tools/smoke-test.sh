@@ -7,6 +7,7 @@ bin=${BIN:-build/dev/src/destillator}
 cfg=${CFG:-config/dev.toml}
 base=http://127.0.0.1:8080/api/v1
 rm -rf build/dev-data
+export DESTILLATOR_AP_PASSWORD=hotspot123
 
 fail() { echo "FEHLER: $*" >&2; exit 1; }
 expect() {  # expect <beschreibung> <erwarteter-status> <curl-args...>
@@ -74,6 +75,28 @@ expect "Token-Liste" 200 "${auth[@]}" "$base/tokens"
 sleep 11  # ein Flush-Intervall abwarten
 expect "Historie" 200 "${auth[@]}" "$base/channels/pt100_1.temperature/history?points=50"
 grep -q '"points":\[\[' /tmp/body || fail "Historie ist leer"
+
+# --- Einrichtungs-Hotspot (simuliert) ----------------------------------------------
+setup=http://10.42.0.1:8081
+ip addr add 10.42.0.1/32 dev lo || fail "Adresse 10.42.0.1 nicht anlegbar (iproute2, NET_ADMIN)"
+expect "Hotspot-Daten" 200 "${auth[@]}" "$base/network/ap"
+grep -q '"password":"hotspot123"' /tmp/body || fail "Hotspot-Passwort fehlt"
+expect "Hotspot starten" 200 "${auth[@]}" -X POST "$base/network/ap" -d '{"active": true}'
+grep -q '"ap_active":true' /tmp/body || fail "Hotspot nicht aktiv"
+expect "Einrichtungsport nicht über Loopback" 403 http://127.0.0.1:8081/
+expect "Captive Portal leitet um" 302 -H "Host: connectivitycheck.gstatic.com" "$setup/generate_204"
+expect "Einrichtungsseite" 200 "$setup/"
+expect "WLAN-Liste ohne Token im Hotspot" 200 "$setup/api/v1/network/wifi"
+grep -q '"ssid":"Werkstatt"' /tmp/body || fail "zwischengespeicherte Netze fehlen"
+expect "übrige API im Hotspot braucht Token" 401 "$setup/api/v1/channels"
+expect "Verbinden aus dem Hotspot" 202 -X POST "$setup/api/v1/network/wifi/connect"   -d '{"ssid": "Werkstatt", "password": "geheim123"}'
+for _ in $(seq 30); do
+  curl -s "${auth[@]}" "$base/status" | grep -q '"connected":true,"ip":"192.168.178.42"' && break
+  sleep 0.5
+done
+expect "Status nach Einrichtung" 200 "${auth[@]}" "$base/status"
+grep -q '"ap_active":false' /tmp/body || fail "Hotspot läuft noch"
+grep -q '"ok":true' /tmp/body || fail "Verbindungsergebnis fehlt"
 
 kill -TERM $pid
 wait $pid || fail "Dienst endete mit Fehlercode"

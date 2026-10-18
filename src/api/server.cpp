@@ -23,6 +23,22 @@ using nlohmann::json;
 
 constexpr std::string_view kApiPrefix = "/api/";
 constexpr std::string_view kHealthPath = "/api/v1/health";
+constexpr std::string_view kSetupUrl = "http://10.42.0.1/#/setup";
+
+/// Ohne Token erreichbar, wenn die Anfrage aus dem Einrichtungs-Hotspot kommt.
+bool isSetupEndpoint(const HttpRequestPtr& req) {
+    const auto& path = req->path();
+    const auto method = req->method();
+    return (method == drogon::Get &&
+            (path == kHealthPath || path == "/api/v1/status" || path == "/api/v1/network/wifi")) ||
+           (method == drogon::Post && path == "/api/v1/network/wifi/connect");
+}
+
+/// Host-Header ohne Port.
+std::string_view hostOf(const HttpRequestPtr& req) {
+    std::string_view host = req->getHeader("host");
+    return host.substr(0, host.find(':'));
+}
 
 HttpResponsePtr jsonResponse(const json& body, HttpStatusCode code = drogon::k200OK) {
     auto resp = drogon::HttpResponse::newHttpResponse();
@@ -201,16 +217,35 @@ void Server::onNetwork(Callback&& cb, Fn fn) {
     });
 }
 
-void Server::registerAuth() {
-    if (!rt_.config().auth.enabled) {
+void Server::registerAccessControl() {
+    const bool authEnabled = rt_.config().auth.enabled;
+    if (!authEnabled) {
         spdlog::warn("API-Authentifizierung ist deaktiviert (auth.enabled = false)");
-        return;
     }
-    drogon::app().registerPreRoutingAdvice([this](const HttpRequestPtr& req,
-                                                  drogon::AdviceCallback&& stop,
-                                                  drogon::AdviceChainCallback&& pass) {
+    const auto setupPort = static_cast<std::uint16_t>(rt_.config().network.setupPort);
+    drogon::app().registerPreRoutingAdvice([this, authEnabled, setupPort](
+                                               const HttpRequestPtr& req,
+                                               drogon::AdviceCallback&& stop,
+                                               drogon::AdviceChainCallback&& pass) {
         const auto& path = req->path();
-        if (!path.starts_with(kApiPrefix) || path == kHealthPath ||
+        bool setupAllowed = false;
+        if (req->localAddr().toPort() == setupPort) {
+            // Einrichtungs-Port: nur aus dem Hotspot (nicht über Kabel/LAN/Tailscale).
+            if (req->localAddr().toIp() != sys::kAccessPointAddress) {
+                stop(errorResponse(drogon::k403Forbidden, "Nur im Einrichtungs-WLAN erreichbar"));
+                return;
+            }
+            rt_.wifi().noteActivity(std::chrono::steady_clock::now());
+            // Captive Portal: Alle Namen zeigen per DNS auf den Pi -> zur Einrichtungsseite.
+            if (hostOf(req) != sys::kAccessPointAddress) {
+                auto resp = drogon::HttpResponse::newRedirectionResponse(std::string{kSetupUrl});
+                resp->addHeader("Cache-Control", "no-store");
+                stop(resp);
+                return;
+            }
+            setupAllowed = !path.starts_with(kApiPrefix) || isSetupEndpoint(req);
+        }
+        if (setupAllowed || !authEnabled || !path.starts_with(kApiPrefix) || path == kHealthPath ||
             req->method() == drogon::Options) {
             pass();
             return;
@@ -477,8 +512,21 @@ void Server::registerRoutes() {
     // Uhrzeit-Quelle und Netzwerkstatus für die Kopfzeile (aus dem Zwischenspeicher, sofort).
     app.registerHandler("/api/v1/status",
                         [this](const HttpRequestPtr&, Callback&& cb) {
+                            const auto& wifi = rt_.wifi();
+                            json last = nullptr;
+                            if (const auto r = wifi.lastConnect()) {
+                                last = {{"ssid", r->ssid},
+                                        {"ok", r->ok},
+                                        {"message", r->message},
+                                        {"at", toUnixMillis(r->at)}};
+                            }
                             cb(jsonResponse({{"time", toJson(sys::readTimeStatus())},
-                                             {"network", toJson(rt_.networkStatus())}}));
+                                             {"network", toJson(wifi.status())},
+                                             {"ap",
+                                              {{"enabled", wifi.config().apEnabled},
+                                               {"active", wifi.status().apActive},
+                                               {"ssid", wifi.config().ap.ssid}}},
+                                             {"last_connect", last}}));
                         },
                         {Get});
 
@@ -487,7 +535,7 @@ void Server::registerRoutes() {
                             const bool rescan = req->getParameter("rescan") == "1";
                             onNetwork(std::move(cb), [this, rescan] {
                                 json out = json::array();
-                                for (const auto& n : rt_.network().networks(rescan)) {
+                                for (const auto& n : rt_.wifi().networks(rescan)) {
                                     out.push_back(toJson(n));
                                 }
                                 return jsonResponse(out);
@@ -495,22 +543,48 @@ void Server::registerRoutes() {
                         },
                         {Get});
 
-    app.registerHandler("/api/v1/network/wifi/connect",
+    app.registerHandler(
+        "/api/v1/network/wifi/connect",
+        [this](const HttpRequestPtr& req, Callback&& cb) {
+            try {
+                const auto j = body(req);
+                auto ssid = bodyField<std::string>(j, "ssid");
+                auto password =
+                    j.contains("password") ? bodyField<std::string>(j, "password") : std::string{};
+                if (ssid.empty() || ssid.size() > 32) {
+                    throw RuleError("'ssid' muss 1-32 Zeichen lang sein");
+                }
+                if (rt_.wifi().status().apActive) {
+                    // Der Hotspot wird für den Versuch abgeschaltet – das
+                    // Handy verliert die Verbindung. Daher sofort antworten.
+                    rt_.net().post([this, ssid, password] {
+                        try {
+                            rt_.wifi().connect(ssid, password, rt_.net().now());
+                        } catch (const sys::NetworkError& e) {
+                            spdlog::warn("WLAN-Einrichtung: {}", e.what());
+                        }
+                    });
+                    cb(jsonResponse({{"pending", true}, {"ssid", ssid}}, drogon::k202Accepted));
+                    return;
+                }
+                onNetwork(std::move(cb),
+                          [this, ssid = std::move(ssid), password = std::move(password)] {
+                              rt_.wifi().connect(ssid, password, rt_.net().now());
+                              return jsonResponse(toJson(rt_.wifi().status()));
+                          });
+            } catch (const RuleError& e) {
+                cb(errorResponse(drogon::k400BadRequest, e.what()));
+            }
+        },
+        {Post});
+
+    app.registerHandler("/api/v1/network/wifi/forget",
                         [this](const HttpRequestPtr& req, Callback&& cb) {
                             try {
-                                const auto j = body(req);
-                                auto ssid = bodyField<std::string>(j, "ssid");
-                                auto password = j.contains("password")
-                                                    ? bodyField<std::string>(j, "password")
-                                                    : std::string{};
-                                if (ssid.empty() || ssid.size() > 32) {
-                                    throw RuleError("'ssid' muss 1-32 Zeichen lang sein");
-                                }
-                                onNetwork(std::move(cb), [this, ssid = std::move(ssid),
-                                                          password = std::move(password)] {
-                                    rt_.network().connect(ssid, password);
-                                    rt_.refreshNetworkStatus();
-                                    return jsonResponse(toJson(rt_.networkStatus()));
+                                auto ssid = bodyField<std::string>(body(req), "ssid");
+                                onNetwork(std::move(cb), [this, ssid = std::move(ssid)] {
+                                    rt_.wifi().forget(ssid);
+                                    return jsonResponse(toJson(rt_.wifi().status()));
                                 });
                             } catch (const RuleError& e) {
                                 cb(errorResponse(drogon::k400BadRequest, e.what()));
@@ -518,20 +592,32 @@ void Server::registerRoutes() {
                         },
                         {Post});
 
-    app.registerHandler("/api/v1/network/wifi/forget",
+    // Hotspot-Zugangsdaten (für die Anzeige am Display) und manuelles Starten/Beenden.
+    app.registerHandler("/api/v1/network/ap",
                         [this](const HttpRequestPtr& req, Callback&& cb) {
+                            if (req->method() == drogon::Get) {
+                                const auto& w = rt_.wifi();
+                                cb(jsonResponse({{"enabled", w.config().apEnabled},
+                                                 {"active", w.status().apActive},
+                                                 {"ssid", w.config().ap.ssid},
+                                                 {"password", w.config().ap.password},
+                                                 {"address", sys::kAccessPointAddress}}));
+                                return;
+                            }
                             try {
-                                auto ssid = bodyField<std::string>(body(req), "ssid");
-                                onNetwork(std::move(cb), [this, ssid = std::move(ssid)] {
-                                    rt_.network().forget(ssid);
-                                    rt_.refreshNetworkStatus();
-                                    return jsonResponse(toJson(rt_.networkStatus()));
+                                const auto active = bodyField<bool>(body(req), "active");
+                                if (!rt_.wifi().config().apEnabled) {
+                                    throw RuleError("Einrichtungs-Hotspot ist nicht konfiguriert");
+                                }
+                                onNetwork(std::move(cb), [this, active] {
+                                    rt_.wifi().setAccessPoint(active, rt_.net().now());
+                                    return jsonResponse(toJson(rt_.wifi().status()));
                                 });
                             } catch (const RuleError& e) {
                                 cb(errorResponse(drogon::k400BadRequest, e.what()));
                             }
                         },
-                        {Post});
+                        {Get, Post});
 
     // --- Zugangs-Tokens ------------------------------------------------------------
     app.registerHandler("/api/v1/tokens",
@@ -601,7 +687,14 @@ void Server::run(const std::function<void()>& onReady) {
             resp->addHeader("Cache-Control", "public, max-age=31536000, immutable");
         }
     });
-    registerAuth();
+    if (rt_.wifi().config().apEnabled) {
+        // Einrichtungsseite im Hotspot. Auf allen Adressen gebunden (10.42.0.1 existiert erst,
+        // wenn der Hotspot läuft); Anfragen an andere Adressen weist die Zugriffskontrolle ab.
+        const auto port = static_cast<std::uint16_t>(rt_.config().network.setupPort);
+        app.addListener("0.0.0.0", port);
+        spdlog::info("Einrichtungsseite im Hotspot: http://{}:{}", sys::kAccessPointAddress, port);
+    }
+    registerAccessControl();
     registerRoutes();
     app.run();
 }

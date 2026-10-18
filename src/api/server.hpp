@@ -18,7 +18,8 @@ public:
     void run(const std::function<void()>& onReady);
 
 private:
-    void registerAuth();
+    /// Token-Prüfung und Regeln für den Einrichtungs-Port im Hotspot.
+    void registerAccessControl();
     void registerRoutes();
     /// Führt eine (blockierende) Netzwerkoperation auf dem Netzwerk-Executor aus.
     template <typename Fn>

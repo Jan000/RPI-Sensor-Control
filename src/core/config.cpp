@@ -124,6 +124,16 @@ void validate(const AppConfig& c) {
     if (c.storage.rawRetentionDays < 1 || c.storage.aggregateRetentionDays < 1) {
         throw ConfigError("storage: Aufbewahrungsdauer muss >= 1 Tag sein");
     }
+    if (c.network.apSsid.size() > 32) {
+        throw ConfigError("network.ap_ssid darf höchstens 32 Zeichen lang sein");
+    }
+    if (c.network.apDelayS < 10) {
+        throw ConfigError("network.ap_delay_s muss >= 10 sein");
+    }
+    if (c.network.setupPort < 1 || c.network.setupPort > 65535 ||
+        c.network.setupPort == c.server.port) {
+        throw ConfigError("network.setup_port ungültig (muss sich von server.port unterscheiden)");
+    }
     if (c.notify.ntfy.enabled && c.notify.ntfy.topic.empty()) {
         throw ConfigError("notify.ntfy.topic ist erforderlich, wenn ntfy aktiviert ist");
     }
@@ -176,6 +186,13 @@ AppConfig parseConfig(std::string_view tomlText) {
     c.notify.ntfy.server = get(ntfy, "server", c.notify.ntfy.server);
     c.notify.ntfy.topic = get(ntfy, "topic", c.notify.ntfy.topic);
 
+    const auto& network = sub(root, "network");
+    c.network.apFallback = get(network, "ap_fallback", c.network.apFallback);
+    c.network.apSsid = get(network, "ap_ssid", c.network.apSsid);
+    c.network.apDelayS = get(network, "ap_delay_s", c.network.apDelayS);
+    c.network.setupPort =
+        static_cast<int>(get<int64_t>(network, "setup_port", c.network.setupPort));
+
     c.sensors = parseArray<SensorConfig>(root, "sensors", parseSensor);
     c.relays = parseArray<RelayConfig>(root, "relays", parseRelay);
 
@@ -185,6 +202,9 @@ AppConfig parseConfig(std::string_view tomlText) {
     }
     if (const char* env = std::getenv("DESTILLATOR_NTFY_TOKEN")) {
         c.notify.ntfy.token = env;
+    }
+    if (const char* env = std::getenv("DESTILLATOR_AP_PASSWORD")) {
+        c.network.apPassword = env;
     }
 
     validate(c);

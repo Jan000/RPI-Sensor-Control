@@ -9,6 +9,7 @@ add_executable(destillator_tests
   test_rule_engine.cpp
   test_storage.cpp
   test_system.cpp
+  test_wifi_supervisor.cpp
 )
 target_link_libraries(destillator_tests PRIVATE
   destillator_hal destillator_storage destillator_notify destillator_system GTest::gtest_main)

@@ -28,6 +28,19 @@ Runtime::Runtime(AppConfig config)
     } else {
         notifier_ = std::make_unique<notify::LogNotifier>();
     }
+    sys::WifiSupervisorConfig wifiConfig;
+    wifiConfig.ap.ssid =
+        config_.network.apSsid.empty() ? sys::defaultAccessPointSsid() : config_.network.apSsid;
+    wifiConfig.ap.password = config_.network.apPassword;
+    wifiConfig.apDelay = seconds(config_.network.apDelayS);
+    wifiConfig.apEnabled = config_.network.apFallback;
+    if (wifiConfig.apEnabled && wifiConfig.ap.password.size() < 8) {
+        spdlog::warn(
+            "Einrichtungs-Hotspot deaktiviert: DESTILLATOR_AP_PASSWORD fehlt "
+            "(mind. 8 Zeichen, /etc/destillator/secrets.env)");
+        wifiConfig.apEnabled = false;
+    }
+    wifi_ = std::make_unique<sys::WifiSupervisor>(*network_, wifiConfig);
     store_->closeStaleAlarms();
     if (hardware_->mock()) {
         spdlog::warn("Simulierte Hardware aktiv (hal.backend = \"mock\")");
@@ -92,8 +105,8 @@ void Runtime::start() {
     };
     io_->post(purge);
     io_->scheduleEvery(std::chrono::hours{1}, purge);
-    net_->post([this] { refreshNetworkStatus(); });
-    net_->scheduleEvery(std::chrono::seconds{10}, [this] { refreshNetworkStatus(); });
+    net_->post([this] { wifi_->tick(net_->now()); });
+    net_->scheduleEvery(std::chrono::seconds{10}, [this] { wifi_->tick(net_->now()); });
     poller_->start();
     spdlog::info("Gestartet: {} Sensor(en), {} Relais", config_.sensors.size(),
                  config_.relays.size());
@@ -118,22 +131,6 @@ void Runtime::stop() {
     io_->stop();
     net_->stop();
     history_->flush();
-}
-
-sys::NetworkStatus Runtime::networkStatus() const {
-    const std::lock_guard lock{networkMutex_};
-    return networkStatus_;
-}
-
-void Runtime::refreshNetworkStatus() {
-    sys::NetworkStatus status;
-    try {
-        status = network_->status();
-    } catch (const sys::NetworkError& e) {
-        spdlog::debug("Netzwerkstatus nicht verfügbar: {}", e.what());
-    }
-    const std::lock_guard lock{networkMutex_};
-    networkStatus_ = status;
 }
 
 bool Runtime::pollerAlive(Duration maxAge) const {

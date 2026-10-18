@@ -104,3 +104,8 @@ active_high = true
 safe_state = false
 
 # GPIO18 (Pin 12, PWM0) ist für ein späteres SSR (PID-Regelung) reserviert.
+
+[network]
+ap_fallback = true
+ap_delay_s = 600   # in der Entwicklung nur manuell starten
+setup_port = 8081  # ohne Root-Rechte

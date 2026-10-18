@@ -14,5 +14,6 @@ fi
 src="$root"
 if command -v cygpath >/dev/null 2>&1; then src="$(cygpath -w "$root")"; fi
 
-MSYS_NO_PATHCONV=1 exec docker run --rm -i -v "$src:/src" -w /src \
+# NET_ADMIN: Rauchtest legt die Hotspot-Adresse 10.42.0.1 auf das Loopback-Interface.
+MSYS_NO_PATHCONV=1 exec docker run --rm -i --cap-add NET_ADMIN -v "$src:/src" -w /src \
   -v destillator-build-cache:/src/build "$image" "$@"

@@ -69,12 +69,22 @@ struct NotifyConfig {
     double renotifyCooldownS = 300.0;
 };
 
+/// WLAN-Einrichtung über einen Hotspot, solange keine WLAN-Verbindung besteht.
+struct NetworkConfig {
+    bool apFallback = true;
+    std::string apSsid;      ///< leer = „Destillator-XXXX“ aus der Maschinen-ID
+    std::string apPassword;  ///< aus Umgebungsvariable DESTILLATOR_AP_PASSWORD
+    double apDelayS = 60.0;
+    int setupPort = 80;  ///< Einrichtungsseite im Hotspot (nur auf 10.42.0.1 erreichbar)
+};
+
 struct AppConfig {
     ServerConfig server;
     AuthConfig auth;
     StorageConfig storage;
     HalConfig hal;
     NotifyConfig notify;
+    NetworkConfig network;
     std::vector<SensorConfig> sensors;
     std::vector<RelayConfig> relays;
 };
@@ -87,7 +97,8 @@ public:
 inline const std::filesystem::path kDefaultConfigPath = "/etc/destillator/config.toml";
 
 /// Lädt und validiert die Konfiguration. Umgebungsvariablen:
-/// DESTILLATOR_HAL=mock|hardware, DESTILLATOR_NTFY_TOKEN=<token>.
+/// DESTILLATOR_HAL=mock|hardware, DESTILLATOR_NTFY_TOKEN=<token>,
+/// DESTILLATOR_AP_PASSWORD=<hotspot-passwort>.
 AppConfig loadConfig(const std::filesystem::path& path);
 AppConfig parseConfig(std::string_view tomlText);
 

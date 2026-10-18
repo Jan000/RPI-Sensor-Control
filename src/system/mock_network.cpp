@@ -16,7 +16,8 @@ public:
         s.wifiAvailable = true;
         s.ethernetConnected = true;
         s.ethernetIp = "192.168.137.10";
-        if (!connected_.empty()) {
+        s.apActive = apActive_;
+        if (!connected_.empty() && !apActive_) {
             s.wifiConnected = true;
             s.wifiSsid = connected_;
             s.wifiSignal = signalOf(connected_);
@@ -30,6 +31,9 @@ public:
             std::this_thread::sleep_for(std::chrono::seconds{2});
         }
         std::vector<WifiNetwork> out;
+        if (apActive_) {
+            return out;  // wie echte Hardware: im Hotspot-Betrieb keine Suchergebnisse
+        }
         for (const auto& [ssid, signal, secured] : kNetworks) {
             out.push_back({.ssid = ssid,
                            .signal = signal,
@@ -46,7 +50,7 @@ public:
 
     void connect(const std::string& ssid, const std::string& password) override {
         const auto it = std::ranges::find(kNetworks, ssid, &Entry::ssid);
-        if (it == kNetworks.end()) {
+        if (it == kNetworks.end() || apActive_) {
             throw NetworkError(std::format("Netz „{}“ nicht in Reichweite", ssid));
         }
         std::this_thread::sleep_for(std::chrono::seconds{2});
@@ -67,6 +71,21 @@ public:
         }
     }
 
+    bool hasKnownNetworks() override { return !known_.empty(); }
+
+    void startAccessPoint(const AccessPointConfig& config) override {
+        if (config.password.size() < 8) {
+            throw NetworkError("Hotspot-Passwort muss 8 bis 63 Zeichen lang sein");
+        }
+        apActive_ = true;
+        connected_.clear();
+    }
+
+    void stopAccessPoint() override { apActive_ = false; }
+
+    /// Für Tests: Verbindung verlieren (z.B. Router aus).
+    void disconnect() { connected_.clear(); }
+
 private:
     struct Entry {
         std::string ssid;
@@ -84,6 +103,7 @@ private:
     }
 
     std::string connected_;
+    bool apActive_ = false;
     std::set<std::string> known_;
 };
 

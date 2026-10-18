@@ -141,7 +141,9 @@ public:
             const auto ifname = propS(dev, kDeviceIface, "Interface");
             if (type == kTypeWifi) {
                 s.wifiAvailable = true;
-                if (up && !s.wifiConnected) {
+                if (up && isAccessPoint(dev)) {
+                    s.apActive = true;
+                } else if (up && !s.wifiConnected) {
                     s.wifiConnected = true;
                     s.wifiIp = ipv4Of(ifname);
                     const auto ap = propO(dev, kWirelessIface, "ActiveAccessPoint");
@@ -234,23 +236,28 @@ public:
             deleteConnection(path);
         }
 
-        const auto [settings, activePath] = addAndActivate(ssid, sec, password, dev, apPath);
+        const auto [settings, activePath] = addAndActivate(
+            [&](sd_bus_message* m) {
+                group(m, "connection", [&] {
+                    entryString(m, "id", ssid);
+                    entryString(m, "type", "802-11-wireless");
+                    entryBool(m, "autoconnect", true);
+                });
+                group(m, "802-11-wireless", [&] {
+                    entryBytes(m, "ssid", ssid);
+                    entryString(m, "mode", "infrastructure");
+                });
+                if (sec.secured) {
+                    group(m, "802-11-wireless-security", [&] {
+                        entryString(m, "key-mgmt", sec.keyMgmt);
+                        entryString(m, "psk", password);
+                    });
+                }
+            },
+            dev, apPath);
         spdlog::info("WLAN: verbinde mit „{}“ …", ssid);
 
-        const auto deadline = std::chrono::steady_clock::now() + kConnectTimeout;
-        std::uint32_t state = 0;
-        while (std::chrono::steady_clock::now() < deadline) {
-            try {
-                state = propU(activePath, kActiveIface, "State");
-            } catch (const NetworkError&) {
-                state = kActiveDeactivated;  // Objekt entfernt → Aktivierung gescheitert
-            }
-            if (state == kActiveActivated || state == kActiveDeactivated) {
-                break;
-            }
-            std::this_thread::sleep_for(kPollInterval);
-        }
-        if (state != kActiveActivated) {
+        if (!waitActivated(activePath)) {
             deleteConnection(settings);
             spdlog::warn("WLAN: Verbindung mit „{}“ fehlgeschlagen", ssid);
             throw NetworkError(
@@ -271,6 +278,58 @@ public:
             deleteConnection(path);
         }
         spdlog::info("WLAN: Profil „{}“ gelöscht", ssid);
+    }
+
+    bool hasKnownNetworks() override { return !knownConnections().empty(); }
+
+    void startAccessPoint(const AccessPointConfig& config) override {
+        if (config.password.size() < 8 || config.password.size() > 63) {
+            throw NetworkError("Hotspot-Passwort muss 8 bis 63 Zeichen lang sein");
+        }
+        const auto dev = wifiDevice();
+        stopAccessPoint();
+        const auto [settings, activePath] = addAndActivate(
+            [&](sd_bus_message* m) {
+                group(m, "connection", [&] {
+                    entryString(m, "id", kAccessPointProfile);
+                    entryString(m, "type", "802-11-wireless");
+                    entryBool(m, "autoconnect", false);
+                });
+                group(m, "802-11-wireless", [&] {
+                    entryBytes(m, "ssid", config.ssid);
+                    entryString(m, "mode", "ap");
+                    entryString(m, "band", "bg");  // 2,4 GHz: von allen Handys erreichbar
+                });
+                group(m, "802-11-wireless-security", [&] {
+                    entryString(m, "key-mgmt", "wpa-psk");
+                    entryString(m, "psk", config.password);
+                    entryStrings(m, "proto", {"rsn"});
+                    entryStrings(m, "pairwise", {"ccmp"});
+                    entryStrings(m, "group", {"ccmp"});
+                });
+                // „shared“: NetworkManager vergibt per DHCP Adressen (Pi = 10.42.0.1)
+                group(m, "ipv4", [&] { entryString(m, "method", "shared"); });
+                group(m, "ipv6", [&] { entryString(m, "method", "disabled"); });
+            },
+            dev, "/");
+        if (!waitActivated(activePath)) {
+            deleteConnection(settings);
+            throw NetworkError("Hotspot konnte nicht gestartet werden");
+        }
+        spdlog::info("WLAN: Einrichtungs-Hotspot „{}“ aktiv", config.ssid);
+    }
+
+    void stopAccessPoint() override {
+        bool stopped = false;
+        for (const auto& profile : profiles()) {
+            if (profile.id == kAccessPointProfile) {
+                deleteConnection(profile.path);
+                stopped = true;
+            }
+        }
+        if (stopped) {
+            spdlog::info("WLAN: Einrichtungs-Hotspot beendet");
+        }
     }
 
 private:
@@ -401,16 +460,22 @@ private:
         }
     }
 
-    /// SSID → Pfade der gespeicherten WLAN-Profile.
-    std::map<std::string, std::vector<std::string>> knownConnections() {
-        std::map<std::string, std::vector<std::string>> out;
+    struct Profile {
+        std::string path;
+        std::string id;
+        std::optional<std::string> ssid;  ///< nur bei WLAN-Profilen
+        std::string mode;                 ///< "infrastructure", "ap", …
+    };
+
+    std::vector<Profile> profiles() {
+        std::vector<Profile> out;
         auto list = call(kSettingsPath, kSettingsIface, "ListConnections");
         for (const auto& path : readObjectPaths(list.get())) {
             try {
                 auto m = call(path.c_str(), kConnectionIface, "GetSettings");
-                if (auto ssid = wifiSsidFromSettings(m.get())) {
-                    out[*ssid].push_back(path);
-                }
+                auto profile = parseSettings(m.get());
+                profile.path = path;
+                out.push_back(std::move(profile));
             } catch (const NetworkError&) {
                 // Profil nicht lesbar – ignorieren
             }
@@ -418,9 +483,20 @@ private:
         return out;
     }
 
-    /// Liest a{sa{sv}} und liefert die SSID, falls es ein WLAN-Profil ist.
-    std::optional<std::string> wifiSsidFromSettings(sd_bus_message* m) {
-        std::optional<std::string> ssid;
+    /// SSID → Pfade der gespeicherten WLAN-Client-Profile (ohne Hotspot).
+    std::map<std::string, std::vector<std::string>> knownConnections() {
+        std::map<std::string, std::vector<std::string>> out;
+        for (const auto& p : profiles()) {
+            if (p.ssid && p.mode != "ap" && p.id != kAccessPointProfile) {
+                out[*p.ssid].push_back(p.path);
+            }
+        }
+        return out;
+    }
+
+    /// Liest a{sa{sv}}: connection.id, 802-11-wireless.ssid und .mode.
+    Profile parseSettings(sd_bus_message* m) {
+        Profile profile;
         check(sd_bus_message_enter_container(m, 'a', "{sa{sv}}"), "settings");
         while (sd_bus_message_enter_container(m, 'e', "sa{sv}") > 0) {
             const auto group = readString(m, 's', "group");
@@ -432,8 +508,13 @@ private:
                     const void* data = nullptr;
                     std::size_t size = 0;
                     check(sd_bus_message_read_array(m, 'y', &data, &size), "ssid");
-                    ssid = std::string{static_cast<const char*>(data), size};
+                    profile.ssid = std::string{static_cast<const char*>(data), size};
                     check(sd_bus_message_exit_container(m), "ssid");
+                } else if ((group == "802-11-wireless" && key == "mode") ||
+                           (group == "connection" && key == "id")) {
+                    check(sd_bus_message_enter_container(m, 'v', "s"), "value");
+                    (key == "mode" ? profile.mode : profile.id) = readString(m, 's', "value");
+                    check(sd_bus_message_exit_container(m), "value");
                 } else {
                     check(sd_bus_message_skip(m, "v"), "skip");
                 }
@@ -443,7 +524,33 @@ private:
             check(sd_bus_message_exit_container(m), "group entry");
         }
         check(sd_bus_message_exit_container(m), "settings");
-        return ssid;
+        return profile;
+    }
+
+    bool isAccessPoint(const std::string& dev) {
+        const auto active = propO(dev, kDeviceIface, "ActiveConnection");
+        return active != "/" && propS(active, kActiveIface, "Id") == kAccessPointProfile;
+    }
+
+    /// Wartet, bis eine Aktivierung abgeschlossen ist; false bei Fehlschlag/Zeitüberschreitung.
+    bool waitActivated(const std::string& activePath) {
+        const auto deadline = std::chrono::steady_clock::now() + kConnectTimeout;
+        while (std::chrono::steady_clock::now() < deadline) {
+            std::uint32_t state = 0;
+            try {
+                state = propU(activePath, kActiveIface, "State");
+            } catch (const NetworkError&) {
+                return false;  // Objekt entfernt → Aktivierung gescheitert
+            }
+            if (state == kActiveActivated) {
+                return true;
+            }
+            if (state == kActiveDeactivated) {
+                return false;
+            }
+            std::this_thread::sleep_for(kPollInterval);
+        }
+        return false;
     }
 
     void deleteConnection(const std::string& path) {
@@ -479,6 +586,20 @@ private:
         check(sd_bus_message_close_container(m), key);
     }
 
+    static void entryStrings(sd_bus_message* m, const char* key,
+                             std::initializer_list<const char*> values) {
+        check(sd_bus_message_open_container(m, 'e', "sv"), key);
+        check(sd_bus_message_append(m, "s", key), key);
+        check(sd_bus_message_open_container(m, 'v', "as"), key);
+        check(sd_bus_message_open_container(m, 'a', "s"), key);
+        for (const auto* v : values) {
+            check(sd_bus_message_append(m, "s", v), key);
+        }
+        check(sd_bus_message_close_container(m), key);
+        check(sd_bus_message_close_container(m), key);
+        check(sd_bus_message_close_container(m), key);
+    }
+
     static void entryBytes(sd_bus_message* m, const char* key, const std::string& value) {
         check(sd_bus_message_open_container(m, 'e', "sv"), key);
         check(sd_bus_message_append(m, "s", key), key);
@@ -488,33 +609,20 @@ private:
         check(sd_bus_message_close_container(m), key);
     }
 
-    std::pair<std::string, std::string> addAndActivate(const std::string& ssid, const Security& sec,
-                                                       const std::string& password,
-                                                       const std::string& dev,
-                                                       const std::string& ap) {
+    /// Legt ein Profil an und aktiviert es. ``groups`` schreibt die Einstellungsgruppen.
+    /// Liefert (Profil-Pfad, Pfad der aktiven Verbindung).
+    std::pair<std::string, std::string> addAndActivate(
+        const std::function<void(sd_bus_message*)>& groups, const std::string& dev,
+        const std::string& specificObject) {
         sd_bus_message* raw = nullptr;
         check(sd_bus_message_new_method_call(bus(), &raw, kNm, kNmPath, kNm,
                                              "AddAndActivateConnection"),
               "AddAndActivateConnection");
         const MessagePtr m{raw};
         check(sd_bus_message_open_container(raw, 'a', "{sa{sv}}"), "connection");
-        group(raw, "connection", [&] {
-            entryString(raw, "id", ssid);
-            entryString(raw, "type", "802-11-wireless");
-            entryBool(raw, "autoconnect", true);
-        });
-        group(raw, "802-11-wireless", [&] {
-            entryBytes(raw, "ssid", ssid);
-            entryString(raw, "mode", "infrastructure");
-        });
-        if (sec.secured) {
-            group(raw, "802-11-wireless-security", [&] {
-                entryString(raw, "key-mgmt", sec.keyMgmt);
-                entryString(raw, "psk", password);
-            });
-        }
+        groups(raw);
         check(sd_bus_message_close_container(raw), "connection");
-        check(sd_bus_message_append(raw, "oo", dev.c_str(), ap.c_str()), "device");
+        check(sd_bus_message_append(raw, "oo", dev.c_str(), specificObject.c_str()), "device");
 
         BusError err;
         sd_bus_message* reply = nullptr;

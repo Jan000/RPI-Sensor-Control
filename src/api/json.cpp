@@ -83,6 +83,7 @@ nlohmann::json toJson(const sys::NetworkStatus& s) {
           {"signal", s.wifiConnected ? nlohmann::json(s.wifiSignal) : nlohmann::json(nullptr)},
           {"ip", text(s.wifiIp)}}},
         {"ethernet", {{"connected", s.ethernetConnected}, {"ip", text(s.ethernetIp)}}},
+        {"ap_active", s.apActive},
     };
 }
 

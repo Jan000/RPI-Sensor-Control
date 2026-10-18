@@ -45,6 +45,7 @@ add_library(destillator_system STATIC
   system/network_manager.cpp
   system/mock_network.cpp
   system/time_status.cpp
+  system/wifi_supervisor.cpp
 )
 target_include_directories(destillator_system PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(destillator_system PUBLIC destillator_core PRIVATE PkgConfig::SYSTEMD)

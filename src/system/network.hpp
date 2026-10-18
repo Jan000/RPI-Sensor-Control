@@ -38,7 +38,19 @@ struct NetworkStatus {
     std::string wifiIp;
     bool ethernetConnected = false;
     std::string ethernetIp;
+    bool apActive = false;  ///< Einrichtungs-Hotspot läuft (dann ist wifiConnected false)
 };
+
+/// Einrichtungs-Hotspot (WPA2, IPv4 „shared“ mit DHCP; Adresse 10.42.0.1).
+struct AccessPointConfig {
+    std::string ssid;
+    std::string password;
+};
+
+/// Name des NetworkManager-Profils für den Hotspot.
+inline constexpr const char* kAccessPointProfile = "destillator-setup";
+/// Adresse des Pi im Hotspot-Netz (NetworkManager-Standard für „shared“).
+inline constexpr const char* kAccessPointAddress = "10.42.0.1";
 
 /// Netzwerkverwaltung (WLAN einrichten). Blockierend, nicht thread-sicher:
 /// wird ausschließlich auf einem eigenen Executor verwendet.
@@ -51,6 +63,12 @@ public:
     virtual void connect(const std::string& ssid, const std::string& password) = 0;
     /// Löscht das gespeicherte Profil (trennt eine bestehende Verbindung).
     virtual void forget(const std::string& ssid) = 0;
+    /// Gibt es gespeicherte WLAN-Profile (ohne den Hotspot)?
+    virtual bool hasKnownNetworks() = 0;
+    /// Startet den Hotspot (ersetzt ein evtl. vorhandenes Hotspot-Profil).
+    virtual void startAccessPoint(const AccessPointConfig& config) = 0;
+    /// Beendet den Hotspot und löscht sein Profil.
+    virtual void stopAccessPoint() = 0;
 };
 
 /// NetworkManager über D-Bus (System-Bus, Rechte per polkit-Regel).

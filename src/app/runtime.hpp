@@ -15,6 +15,7 @@
 #include "storage/history_store.hpp"
 #include "storage/sqlite_store.hpp"
 #include "system/network.hpp"
+#include "system/wifi_supervisor.hpp"
 
 namespace destillator::app {
 
@@ -45,13 +46,10 @@ public:
     AlarmLog& alarmLog() { return *store_; }
     Notifier& notifier() { return *notifier_; }
 
-    // Netzwerk: ``network()`` nur auf ``net()`` verwenden.
+    // Netzwerk: ``wifi()`` nur auf ``net()`` verwenden – außer den thread-sicheren
+    // Methoden status(), lastConnect(), noteActivity(), config().
     Executor& net() { return *net_; }
-    sys::Network& network() { return *network_; }
-    /// Zuletzt ermittelter Netzwerkstatus (sofort verfügbar, von jedem Thread).
-    [[nodiscard]] sys::NetworkStatus networkStatus() const;
-    /// Status neu einlesen – nur auf ``net()`` aufrufen.
-    void refreshNetworkStatus();
+    sys::WifiSupervisor& wifi() { return *wifi_; }
 
     // Nur auf dem Core-Executor verwenden:
     SensorService& sensors() { return *sensors_; }
@@ -72,8 +70,7 @@ private:
     std::unique_ptr<ThreadExecutor> io_;
     std::unique_ptr<ThreadExecutor> net_;
     std::unique_ptr<sys::Network> network_;
-    mutable std::mutex networkMutex_;
-    sys::NetworkStatus networkStatus_;
+    std::unique_ptr<sys::WifiSupervisor> wifi_;
     EventBus bus_;
     std::unique_ptr<SensorService> sensors_;
     std::unique_ptr<RelayService> relays_;
