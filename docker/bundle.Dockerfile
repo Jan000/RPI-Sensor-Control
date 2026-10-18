@@ -24,6 +24,12 @@ RUN npm ci --no-fund --no-audit
 COPY web/ ./
 RUN npm run check && npm run build
 
+# --- WLAN-Treiberpaket (AIC8800D80, DKMS) -----------------------------------------
+FROM --platform=$BUILDPLATFORM debian:trixie-slim AS wifi
+RUN apt-get update  && apt-get install -y --no-install-recommends git ca-certificates dpkg-dev  && rm -rf /var/lib/apt/lists/*
+COPY packaging/wifi-aic8800 /pkg
+RUN . /pkg/VERSION  && git init -q /drv && cd /drv  && git fetch -q --depth 1 https://github.com/shenmintao/aic8800d80.git "$DRIVER_COMMIT"  && git checkout -q FETCH_HEAD  && mkdir /out && sh /pkg/build-deb.sh /drv /out
+
 # --- Raspbian-Rootfs (erste Stufe, nativ) -----------------------------------------
 FROM --platform=$BUILDPLATFORM debian:trixie-slim AS bootstrap
 ARG RASPBIAN_MIRROR SUITE RASPBIAN_KEY_FPR
@@ -76,6 +82,9 @@ RUN curl -fsSL "https://pkgs.tailscale.com/stable/raspbian/${SUITE}.noarmor.gpg"
       -o /etc/apt/sources.list.d/tailscale.list \
  && apt-get update
 COPY --from=build /src/build/release/*.deb /tmp/pkg/
+# WLAN-Treiber: nur dkms selbst wird zusätzlich benötigt – Compiler, make und
+# Kernel-Header bringt Raspberry Pi OS (Desktop) bereits mit.
+COPY --from=wifi /out/*.deb /out/repo/
 # Alle nicht in minbase enthaltenen Abhängigkeiten herunterladen. Auf dem Zielsystem
 # installiert apt daraus nur, was dort fehlt (bereits vorhandene, neuere Versionen bleiben).
 RUN mkdir -p /out/repo \
@@ -85,7 +94,8 @@ RUN mkdir -p /out/repo \
       /tmp/pkg/*.deb tailscale \
  && cp /var/cache/apt/archives/*.deb /out/repo/ \
  && cp /tmp/pkg/*.deb /out/repo/ \
- && cd /out/repo && dpkg-scanpackages --multiversion . > Packages && gzip -9k Packages
+ && cd /out/repo && apt-get download dkms \
+ && dpkg-scanpackages --multiversion . > Packages && gzip -9k Packages
 
 # --- Bundle -----------------------------------------------------------------------
 FROM scratch AS bundle

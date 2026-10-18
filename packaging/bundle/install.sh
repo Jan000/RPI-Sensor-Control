@@ -11,6 +11,7 @@
 #   --kiosk-user USER        Benutzer mit Display-Anmeldung (Standard: Autologin-Benutzer)
 #   --no-kiosk               Keine Vollbild-Oberfläche auf dem Display
 #   --mock                   Simulierte Hardware (Test ohne angeschlossene Sensoren)
+#   --no-wifi-driver         WLAN-Treiber für den UGREEN AX900 (AIC8800D80) nicht installieren
 #   --reboot                 Nach der Installation automatisch neu starten
 #
 # Das Skript ist idempotent: erneutes Ausführen (z.B. mit neuem Bundle) aktualisiert die
@@ -23,7 +24,7 @@ BOOT_CONFIG=/boot/firmware/config.txt
 CONF_DIR=/etc/destillator
 STATE_DIR=/var/lib/destillator
 
-ntfy_topic="" ntfy_server="" ntfy_token="" ts_authkey="" kiosk_user="" kiosk=1 mock=0
+ntfy_topic="" ntfy_server="" ntfy_token="" ts_authkey="" kiosk_user="" kiosk=1 mock=0 wifi_driver=1
 reboot_after=0 reboot_needed=0
 
 usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
@@ -35,6 +36,7 @@ while [[ $# -gt 0 ]]; do
     --tailscale-authkey) ts_authkey=${2:?}; shift 2 ;;
     --kiosk-user) kiosk_user=${2:?}; shift 2 ;;
     --no-kiosk) kiosk=0; shift ;;
+    --no-wifi-driver) wifi_driver=0; shift ;;
     --mock) mock=1; shift ;;
     --reboot) reboot_after=1; shift ;;
     -h|--help) usage ;;
@@ -82,6 +84,19 @@ apt_opts=(
 apt-get "${apt_opts[@]}" update -qq
 DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends \
   destillator tailscale
+if [[ $wifi_driver -eq 1 ]]; then
+  step "WLAN-Treiber (UGREEN AX900 / AIC8800D80) – Übersetzen dauert einige Minuten"
+  if [[ ! -e "/lib/modules/$(uname -r)/build" ]]; then
+    info "WARNUNG: Kernel-Header für $(uname -r) fehlen – Treiber wird nicht gebaut"
+  fi
+  DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends \
+    destillator-wifi-aic8800
+  if dkms status aic8800 2>/dev/null | grep -q "$(uname -r).*installed"; then
+    info "Treiber installiert"
+  else
+    info "WARNUNG: Treiber nicht gebaut – siehe /var/lib/dkms/aic8800/*/build/make.log"
+  fi
+fi
 info "$(dpkg-query -W -f='${Package} ${Version}' destillator)"
 
 # --- 3. Konfiguration -------------------------------------------------------------

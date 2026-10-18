@@ -1,0 +1,23 @@
+#!/bin/sh
+set -e
+MOD=aic8800
+VER=@MODVER@
+
+if [ "$1" = "configure" ]; then
+  dkms add -m "$MOD" -v "$VER" >/dev/null 2>&1 || true
+  # Für alle installierten Kernel mit Headern bauen (dauert auf dem Pi 2 einige Minuten).
+  for kdir in /lib/modules/*; do
+    k=$(basename "$kdir")
+    if [ -e "$kdir/build" ]; then
+      echo "Baue WLAN-Treiber für Kernel $k …"
+      dkms install -m "$MOD" -v "$VER" -k "$k" || echo "WARNUNG: Treiber für $k nicht gebaut"
+    fi
+  done
+  udevadm control --reload-rules || true
+  # Bereits eingesteckten Stick sofort umschalten
+  udevadm trigger --action=add --subsystem-match=block --attr-match=idVendor=a69c 2>/dev/null || true
+  for dev in /dev/disk/by-id/usb-AIC*; do
+    [ -e "$dev" ] && eject "$dev" 2>/dev/null || true
+  done
+fi
+exit 0

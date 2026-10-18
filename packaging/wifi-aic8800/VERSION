@@ -1,0 +1,3 @@
+# Gepinnter Stand von shenmintao/aic8800d80, Zweig legacy-mcu1
+DRIVER_COMMIT=1d1b8fff4627857484758d7b8a5f24ac929b933e
+PKG_VERSION=1.0.0+git1d1b8ff-1

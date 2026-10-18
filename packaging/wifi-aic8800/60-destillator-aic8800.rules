@@ -1,0 +1,4 @@
+# AIC8800-WLAN-Sticks melden sich zuerst als USB-Speicher (Windows-Treiber-CD).
+# Auswerfen schaltet sie in den WLAN-Modus (UGREEN AX900: a69c:5723 -> a69c:8d80).
+KERNEL=="sd*", ATTRS{idVendor}=="a69c", ATTRS{idProduct}=="5723", RUN+="/usr/bin/eject /dev/%k"
+KERNEL=="sd*", ATTRS{idVendor}=="a69c", ATTRS{idProduct}=="5724", RUN+="/usr/bin/eject /dev/%k"
