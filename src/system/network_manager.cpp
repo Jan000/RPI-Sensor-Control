@@ -116,8 +116,10 @@ std::string ipv4Of(const std::string& interface) {
         if (a->ifa_addr != nullptr && a->ifa_addr->sa_family == AF_INET &&
             interface == a->ifa_name) {
             std::array<char, INET_ADDRSTRLEN> buf{};
-            const auto* in = reinterpret_cast<const sockaddr_in*>(a->ifa_addr);  // NOLINT
-            ::inet_ntop(AF_INET, &in->sin_addr, buf.data(), buf.size());
+            // Kopieren statt casten: sockaddr hat auf ARM geringeres Alignment als sockaddr_in.
+            sockaddr_in in{};
+            std::memcpy(&in, a->ifa_addr, sizeof(in));
+            ::inet_ntop(AF_INET, &in.sin_addr, buf.data(), buf.size());
             ip = buf.data();
             break;
         }
