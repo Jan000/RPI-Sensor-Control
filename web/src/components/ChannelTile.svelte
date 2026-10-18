@@ -61,6 +61,8 @@
 <style>
   .tile {
     display: grid;
+    /* minmax(0, …): Inhalte dürfen schrumpfen statt die Kachel zu sprengen */
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
     min-height: 170px;
     align-content: start;
@@ -131,6 +133,7 @@
 
   .error {
     margin: 0;
+    overflow-wrap: anywhere;
     color: var(--crit);
     font-size: 0.85rem;
   }
