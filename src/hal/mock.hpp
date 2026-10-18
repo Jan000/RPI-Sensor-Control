@@ -9,7 +9,8 @@
 
 namespace destillator::hal {
 
-/// Simulierter Sensor: langsam schwankende Werte; für Tests per ``setValues``/``setFault`` steuerbar.
+/// Simulierter Sensor: langsam schwankende Werte; für Tests per ``setValues``/``setFault``
+/// steuerbar.
 class MockSensor final : public SensorDevice {
 public:
     MockSensor(std::vector<Quantity> quantities, std::uint32_t seed);

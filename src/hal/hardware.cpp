@@ -77,15 +77,16 @@ const DriverSpec& driverSpec(std::string_view name) {
     throw HardwareError(std::format("Unbekannter Sensortreiber '{}' (bekannt: {})", name, known));
 }
 
-Hardware::Hardware(HalConfig config) : config_(std::move(config)) {}
+Hardware::Hardware(HalConfig config) : config_(std::move(config)) {
+}
 
 Hardware::~Hardware() = default;
 
 std::unique_ptr<SensorDevice> Hardware::createSensor(const SensorConfig& cfg) {
     const auto& spec = driverSpec(cfg.driver);
     if (mock()) {
-        return std::make_unique<MockSensor>(spec.quantities,
-                                            static_cast<std::uint32_t>(std::hash<std::string>{}(cfg.id)));
+        return std::make_unique<MockSensor>(
+            spec.quantities, static_cast<std::uint32_t>(std::hash<std::string>{}(cfg.id)));
     }
     try {
         return spec.create(*this, cfg.options);

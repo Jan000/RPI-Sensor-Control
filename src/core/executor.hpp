@@ -10,23 +10,17 @@
 #include <type_traits>
 #include <utility>
 
+#include "core/interface.hpp"
 #include "core/types.hpp"
 
 namespace destillator {
 
 /// Führt Aufgaben sequenziell aus. Der gesamte Core-Zustand wird nur auf dem
 /// Executor-Thread verändert – dadurch braucht der Core keine eigenen Locks.
-class Executor {
+class Executor : public Interface {
 public:
     using Task = std::function<void()>;
     using TimerId = std::uint64_t;
-
-    Executor() = default;
-    Executor(const Executor&) = delete;
-    Executor& operator=(const Executor&) = delete;
-    Executor(Executor&&) = delete;
-    Executor& operator=(Executor&&) = delete;
-    virtual ~Executor() = default;
 
     virtual void post(Task task) = 0;
     virtual TimerId schedule(Duration delay, Task task) = 0;

@@ -1,9 +1,9 @@
-#include "hal/max31865.hpp"
-
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
+
+#include "hal/max31865.hpp"
 
 using namespace destillator;
 using namespace destillator::hal;
@@ -20,10 +20,10 @@ class RtdTable : public ::testing::TestWithParam<TableEntry> {};
 // Grundwerte nach IEC 60751 (PT100)
 INSTANTIATE_TEST_SUITE_P(Iec60751, RtdTable,
                          ::testing::Values(TableEntry{100.0, 0.0}, TableEntry{119.397, 50.0},
-                                           TableEntry{138.5055, 100.0},
-                                           TableEntry{175.856, 200.0}, TableEntry{80.306, -50.0},
-                                           TableEntry{60.256, -100.0},
-                                           TableEntry{18.520, -200.0}));
+                                           TableEntry{138.5055, 100.0}, TableEntry{175.856, 200.0},
+                                           TableEntry{80.306, -50.0}, TableEntry{60.256, -100.0},
+                                           TableEntry{18.520, -200.0}),
+                         [](const auto& p) { return std::to_string(p.index); });
 
 TEST_P(RtdTable, TemperatureFromResistance) {
     EXPECT_NEAR(rtd::temperature(GetParam().resistance, 100.0), GetParam().temperature, 0.01);
@@ -35,7 +35,9 @@ TEST(Rtd, RoundTrip) {
     }
 }
 
-TEST(Rtd, DecodeFaults) { EXPECT_EQ(rtd::decodeFaults(0xFC).size(), 6U); }
+TEST(Rtd, DecodeFaults) {
+    EXPECT_EQ(rtd::decodeFaults(0xFC).size(), 6U);
+}
 
 /// Simuliert die Register des MAX31865.
 class FakeSpi final : public SpiDevice {
@@ -69,8 +71,7 @@ std::uint16_t wordFor(double resistance, double rRef = 430.0) {
 
 TEST(Max31865, ConfiguresThreeWireAnd50Hz) {
     std::vector<std::vector<std::uint8_t>> writes;
-    Max31865 sensor{std::make_unique<FakeSpi>(wordFor(100.0), 0, writes),
-                    {.csPin = 8, .wires = 3}};
+    Max31865 sensor{std::make_unique<FakeSpi>(wordFor(100.0), 0, writes), {.csPin = 8, .wires = 3}};
     const std::vector<std::uint8_t> expected{0x80, 0x80 | 0x40 | 0x10 | 0x02 | 0x01};
     EXPECT_NE(std::ranges::find(writes, expected), writes.end());
 }
@@ -83,8 +84,7 @@ TEST(Max31865, ReadsTemperature) {
 
 TEST(Max31865, FaultBitRaisesDescriptiveError) {
     std::vector<std::vector<std::uint8_t>> writes;
-    Max31865 sensor{std::make_unique<FakeSpi>(wordFor(100.0) | 1U, 0x80, writes),
-                    {.csPin = 8}};
+    Max31865 sensor{std::make_unique<FakeSpi>(wordFor(100.0) | 1U, 0x80, writes), {.csPin = 8}};
     try {
         sensor.read();
         FAIL() << "SensorError erwartet";

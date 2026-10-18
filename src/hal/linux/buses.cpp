@@ -20,7 +20,9 @@ namespace {
 constexpr std::uint8_t kSpiMode = SPI_MODE_1;  // MAX31865 unterstützt Modus 1 und 3
 constexpr std::uint8_t kBitsPerWord = 8;
 
-std::string errnoText() { return std::strerror(errno); }
+std::string errnoText() {
+    return std::strerror(errno);
+}
 
 class GpioCsSpiDevice final : public SpiDevice {
 public:
@@ -42,8 +44,8 @@ SpiBus::SpiBus(const std::string& device, unsigned speedHz, std::string gpioChip
     : speedHz_(speedHz), gpioChip_(std::move(gpioChip)) {
     fd_ = ::open(device.c_str(), O_RDWR | O_CLOEXEC);
     if (fd_ < 0) {
-        throw HardwareError(std::format("{} nicht verfügbar ({}) – SPI aktiviert?", device,
-                                        errnoText()));
+        throw HardwareError(
+            std::format("{} nicht verfügbar ({}) – SPI aktiviert?", device, errnoText()));
     }
     std::uint8_t mode = kSpiMode;
     std::uint8_t bits = kBitsPerWord;
@@ -94,8 +96,8 @@ std::vector<std::uint8_t> SpiBus::transfer(BinaryOutput& cs, std::span<const std
 LinuxI2cBus::LinuxI2cBus(const std::string& device) : device_(device) {
     fd_ = ::open(device.c_str(), O_RDWR | O_CLOEXEC);
     if (fd_ < 0) {
-        throw HardwareError(std::format("{} nicht verfügbar ({}) – I2C aktiviert?", device,
-                                        errnoText()));
+        throw HardwareError(
+            std::format("{} nicht verfügbar ({}) – I2C aktiviert?", device, errnoText()));
     }
 }
 

@@ -1,6 +1,6 @@
-#include "core/config.hpp"
-
 #include <gtest/gtest.h>
+
+#include "core/config.hpp"
 
 using namespace destillator;
 

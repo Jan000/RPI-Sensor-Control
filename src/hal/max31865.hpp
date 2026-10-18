@@ -14,10 +14,10 @@ class Max31865 final : public SensorDevice {
 public:
     struct Options {
         unsigned csPin = 0;
-        int wires = 3;           ///< 2, 3 oder 4
-        double rRef = 430.0;     ///< Referenzwiderstand auf dem Board
-        double rNominal = 100.0; ///< R0 des Fühlers (PT100 = 100)
-        int filterHz = 50;       ///< 50 oder 60
+        int wires = 3;            ///< 2, 3 oder 4
+        double rRef = 430.0;      ///< Referenzwiderstand auf dem Board
+        double rNominal = 100.0;  ///< R0 des Fühlers (PT100 = 100)
+        int filterHz = 50;        ///< 50 oder 60
     };
 
     Max31865(std::unique_ptr<SpiDevice> spi, Options options);

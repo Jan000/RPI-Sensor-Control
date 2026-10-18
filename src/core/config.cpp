@@ -159,8 +159,7 @@ AppConfig parseConfig(std::string_view tomlText) {
     }
     c.hal.gpioChip = get(hal, "gpio_chip", c.hal.gpioChip);
     c.hal.spiDevice = get(hal, "spi_device", c.hal.spiDevice);
-    c.hal.spiSpeedHz =
-        static_cast<unsigned>(get<int64_t>(hal, "spi_speed_hz", c.hal.spiSpeedHz));
+    c.hal.spiSpeedHz = static_cast<unsigned>(get<int64_t>(hal, "spi_speed_hz", c.hal.spiSpeedHz));
     c.hal.i2cDevice = get(hal, "i2c_device", c.hal.i2cDevice);
 
     const auto& notify = sub(root, "notify");

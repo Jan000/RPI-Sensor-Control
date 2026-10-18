@@ -94,8 +94,7 @@ Max31865::Max31865(std::unique_ptr<SpiDevice> spi, Options options)
         config_ |= kCfgFilter50Hz;
     }
     // Fehlerschwellen voll öffnen, damit nur echte Leitungsfehler melden.
-    const std::array<std::uint8_t, 5> thresholds{kRegHighFaultMsb | kWrite, 0xFF, 0xFF, 0x00,
-                                                 0x00};
+    const std::array<std::uint8_t, 5> thresholds{kRegHighFaultMsb | kWrite, 0xFF, 0xFF, 0x00, 0x00};
     spi_->transfer(thresholds);
     writeConfig(config_ | kCfgFaultClear);
 }
@@ -103,11 +102,13 @@ Max31865::Max31865(std::unique_ptr<SpiDevice> spi, Options options)
 Max31865::~Max31865() {
     try {
         writeConfig(0x00);  // Bias aus – vermeidet Eigenerwärmung des Fühlers
-    } catch (...) {  // NOLINT(bugprone-empty-catch): Destruktor darf nicht werfen
+    } catch (...) {         // NOLINT(bugprone-empty-catch): Destruktor darf nicht werfen
     }
 }
 
-std::vector<Quantity> Max31865::quantities() const { return {Quantity::Temperature}; }
+std::vector<Quantity> Max31865::quantities() const {
+    return {Quantity::Temperature};
+}
 
 Readings Max31865::read() {
     const std::array<std::uint8_t, 3> request{kRegRtdMsb, 0, 0};
@@ -120,8 +121,8 @@ Readings Max31865::read() {
         const auto status = spi_->transfer(faultReq).at(1);
         writeConfig(config_ | kCfgFaultClear);
         auto faults = rtd::decodeFaults(status);
-        std::string message = faults.empty() ? std::format("unbekannter Fehler (0x{:02X})", status)
-                                             : faults.front();
+        std::string message =
+            faults.empty() ? std::format("unbekannter Fehler (0x{:02X})", status) : faults.front();
         for (std::size_t i = 1; i < faults.size(); ++i) {
             message += "; " + faults[i];
         }

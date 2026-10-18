@@ -3,6 +3,11 @@ add_library(destillator_core STATIC
   core/types.cpp
   core/config.cpp
   core/executor.cpp
+  core/rule.cpp
+  core/sensor_service.cpp
+  core/relay_service.cpp
+  core/alarm_manager.cpp
+  core/rule_engine.cpp
 )
 target_include_directories(destillator_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(destillator_core PUBLIC

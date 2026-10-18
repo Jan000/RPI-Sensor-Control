@@ -16,7 +16,8 @@ double randomPhase(std::uint32_t seed) {
 MockSensor::MockSensor(std::vector<Quantity> quantities, std::uint32_t seed)
     : quantities_(std::move(quantities)),
       phase_(randomPhase(seed)),
-      start_(std::chrono::steady_clock::now()) {}
+      start_(std::chrono::steady_clock::now()) {
+}
 
 Readings MockSensor::read() {
     const std::lock_guard lock{mutex_};

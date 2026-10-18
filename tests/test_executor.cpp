@@ -1,9 +1,9 @@
-#include "core/executor.hpp"
-
 #include <gtest/gtest.h>
 
 #include <atomic>
 #include <vector>
+
+#include "core/executor.hpp"
 
 using namespace destillator;
 using namespace std::chrono_literals;

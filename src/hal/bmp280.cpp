@@ -34,7 +34,8 @@ Bmp280::Calibration Bmp280::Calibration::fromBytes(const std::vector<std::uint8_
 std::pair<double, double> Bmp280::compensate(std::int32_t adcT, std::int32_t adcP,
                                              const Calibration& cal) {
     double var1 = (adcT / 16384.0 - cal.t1 / 1024.0) * cal.t2;
-    double var2 = (adcT / 131072.0 - cal.t1 / 8192.0) * (adcT / 131072.0 - cal.t1 / 8192.0) * cal.t3;
+    double var2 =
+        (adcT / 131072.0 - cal.t1 / 8192.0) * (adcT / 131072.0 - cal.t1 / 8192.0) * cal.t3;
     const double tFine = var1 + var2;
     const double temperature = tFine / 5120.0;
 
@@ -60,7 +61,8 @@ Bmp280::Bmp280(I2cBus& bus, std::uint8_t address) : bus_(bus), address_(address)
     try {
         chipId = bus_.readBlock(address_, kRegChipId, 1).at(0);
     } catch (const HardwareError& e) {
-        throw SensorError(std::format("BMP280 an 0x{:02X} antwortet nicht: {}", address_, e.what()));
+        throw SensorError(
+            std::format("BMP280 an 0x{:02X} antwortet nicht: {}", address_, e.what()));
     }
     if (chipId != kChipId) {
         throw SensorError(std::format("Unerwartete Chip-ID 0x{:02X} (BMP280 = 0x58)", chipId));

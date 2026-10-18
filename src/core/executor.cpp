@@ -17,7 +17,8 @@ void runGuarded(const Executor::Task& task) {
 
 template <typename Map>
 void eraseId(Map& timers, Executor::TimerId id) {
-    auto it = std::ranges::find_if(timers, [id](const auto& entry) { return entry.second.id == id; });
+    auto it =
+        std::ranges::find_if(timers, [id](const auto& entry) { return entry.second.id == id; });
     if (it != timers.end()) {
         timers.erase(it);
     }
@@ -25,11 +26,16 @@ void eraseId(Map& timers, Executor::TimerId id) {
 
 }  // namespace
 
-ThreadExecutor::ThreadExecutor() : thread_([this] { run(); }) {}
+ThreadExecutor::ThreadExecutor() : thread_([this] { run(); }) {
+}
 
-ThreadExecutor::~ThreadExecutor() { stop(); }
+ThreadExecutor::~ThreadExecutor() {
+    stop();
+}
 
-void ThreadExecutor::post(Task task) { add(now(), Duration::zero(), std::move(task)); }
+void ThreadExecutor::post(Task task) {
+    add(now(), Duration::zero(), std::move(task));
+}
 
 Executor::TimerId ThreadExecutor::schedule(Duration delay, Task task) {
     return add(now() + delay, Duration::zero(), std::move(task));
@@ -44,7 +50,9 @@ void ThreadExecutor::cancel(TimerId id) {
     eraseId(timers_, id);
 }
 
-SteadyTime ThreadExecutor::now() const { return std::chrono::steady_clock::now(); }
+SteadyTime ThreadExecutor::now() const {
+    return std::chrono::steady_clock::now();
+}
 
 void ThreadExecutor::stop() {
     {
@@ -123,7 +131,9 @@ Executor::TimerId ManualExecutor::scheduleEvery(Duration interval, Task task) {
     return id;
 }
 
-void ManualExecutor::cancel(TimerId id) { eraseId(timers_, id); }
+void ManualExecutor::cancel(TimerId id) {
+    eraseId(timers_, id);
+}
 
 void ManualExecutor::runPending() {
     while (!timers_.empty() && timers_.begin()->first <= now_) {

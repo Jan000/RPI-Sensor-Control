@@ -6,6 +6,7 @@ add_executable(destillator_tests
   test_bmp280.cpp
   test_config.cpp
   test_executor.cpp
+  test_rule_engine.cpp
 )
 target_link_libraries(destillator_tests PRIVATE destillator_hal GTest::gtest_main)
 destillator_set_warnings(destillator_tests)

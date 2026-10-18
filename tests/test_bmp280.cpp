@@ -1,8 +1,8 @@
-#include "hal/bmp280.hpp"
-
 #include <gtest/gtest.h>
 
 #include <map>
+
+#include "hal/bmp280.hpp"
 
 using namespace destillator;
 using namespace destillator::hal;
@@ -24,8 +24,8 @@ public:
     explicit FakeI2c(std::uint8_t chipId) {
         regs_[0xD0] = {chipId};
         auto& cal = regs_[0x88];
-        for (const int v : {27504, 26435, -1000, 36477, -10685, 3024, 2855, 140, -7, 15500,
-                            -14600, 6000}) {
+        for (const int v :
+             {27504, 26435, -1000, 36477, -10685, 3024, 2855, 140, -7, 15500, -14600, 6000}) {
             const auto u = static_cast<std::uint16_t>(v);
             cal.push_back(static_cast<std::uint8_t>(u & 0xFFU));
             cal.push_back(static_cast<std::uint8_t>(u >> 8U));
