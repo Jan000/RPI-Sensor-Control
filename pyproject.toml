@@ -1,0 +1,59 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "destillator"
+version = "0.1.0"
+description = "Temperatur-Monitoring und -Steuerung für Raspberry Pi (MAX31865/PT100, BMP280, Relais)"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Jan Kiefer" }]
+requires-python = ">=3.13"
+# Untergrenzen = Versionen aus Debian 13 (trixie), damit die Installation auf dem
+# Pi ausschließlich mit apt-Paketen funktioniert (siehe packaging/debian-deps.txt).
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn>=0.32",
+  "pydantic>=2.10",
+  "httpx>=0.28",
+]
+
+[project.optional-dependencies]
+hardware = ["spidev>=3.6", "smbus2>=0.4.3", "gpiozero>=2.0", "lgpio>=0.2"]
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=0.25",
+  "ruff>=0.8",
+  "mypy>=1.13",
+]
+
+[project.scripts]
+destillator = "destillator.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/destillator"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "A", "C4", "SIM", "RUF", "ASYNC", "PT", "RET", "PL"]
+ignore = ["PLR0913", "PLR2004", "RUF001", "RUF002", "RUF003"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+mypy_path = "src"
+packages = ["destillator"]
+
+[[tool.mypy.overrides]]
+module = ["spidev", "smbus2", "gpiozero", "gpiozero.*", "lgpio"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

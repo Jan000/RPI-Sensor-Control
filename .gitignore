@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Web
+web/node_modules/
+web/dist/
+
+# Bundles
+packaging/out/
+
+# Local secrets / runtime data
+.env.local
+*.db
+*.db-wal
+*.db-shm
+local/
+
+# IDE / OS
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store
