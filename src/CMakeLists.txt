@@ -13,6 +13,9 @@ target_include_directories(destillator_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(destillator_core PUBLIC
   tomlplusplus::tomlplusplus nlohmann_json::nlohmann_json spdlog::spdlog Threads::Threads)
 destillator_set_warnings(destillator_core)
+if(NOT DESTILLATOR_ATOMIC64_WITHOUT_LIB)
+  target_link_libraries(destillator_core PUBLIC atomic)
+endif()
 
 # --- hal: Treiber (MAX31865, BMP280, GPIO) und Mock-Geräte ------------------------
 add_library(destillator_hal STATIC

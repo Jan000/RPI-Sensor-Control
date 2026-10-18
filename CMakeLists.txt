@@ -17,6 +17,14 @@ include(GNUInstallDirs)
 include(cmake/CompilerWarnings.cmake)
 
 find_package(PkgConfig REQUIRED)
+
+# 64-Bit-Atomics brauchen auf manchen Zielen (Raspbian/ARMv6) libatomic.
+include(CheckCXXSourceCompiles)
+check_cxx_source_compiles([[
+  #include <atomic>
+  #include <cstdint>
+  int main() { std::atomic<std::int64_t> a{0}; return static_cast<int>(a.fetch_add(1)); }
+]] DESTILLATOR_ATOMIC64_WITHOUT_LIB)
 find_package(Threads REQUIRED)
 find_package(nlohmann_json 3.11 REQUIRED)
 find_package(tomlplusplus 3 REQUIRED)
