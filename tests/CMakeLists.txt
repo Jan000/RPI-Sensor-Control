@@ -7,7 +7,9 @@ add_executable(destillator_tests
   test_config.cpp
   test_executor.cpp
   test_rule_engine.cpp
+  test_storage.cpp
 )
-target_link_libraries(destillator_tests PRIVATE destillator_hal GTest::gtest_main)
+target_link_libraries(destillator_tests PRIVATE
+  destillator_hal destillator_storage destillator_notify GTest::gtest_main)
 destillator_set_warnings(destillator_tests)
 gtest_discover_tests(destillator_tests)

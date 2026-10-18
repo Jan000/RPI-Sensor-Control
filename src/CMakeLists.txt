@@ -25,3 +25,17 @@ add_library(destillator_hal STATIC
 )
 target_link_libraries(destillator_hal PUBLIC destillator_core PRIVATE PkgConfig::GPIOD)
 destillator_set_warnings(destillator_hal)
+
+# --- storage: SQLite-Persistenz und Messwert-Historie -----------------------------
+add_library(destillator_storage STATIC
+  storage/database.cpp
+  storage/sqlite_store.cpp
+  storage/history_store.cpp
+)
+target_link_libraries(destillator_storage PUBLIC destillator_core SQLiteCpp PRIVATE OpenSSL::Crypto)
+destillator_set_warnings(destillator_storage)
+
+# --- notify: Push-Benachrichtigungen (ntfy) ---------------------------------------
+add_library(destillator_notify STATIC notify/ntfy_notifier.cpp)
+target_link_libraries(destillator_notify PUBLIC destillator_core PRIVATE CURL::libcurl)
+destillator_set_warnings(destillator_notify)

@@ -26,6 +26,7 @@ struct AuthConfig {
 struct StorageConfig {
     std::filesystem::path path = "/var/lib/destillator/destillator.db";
     double flushIntervalS = 10.0;
+    double rawIntervalS = 5.0;  ///< Abtastabstand der gespeicherten Rohdaten je Kanal
     int rawRetentionDays = 7;
     int aggregateRetentionDays = 365;
 };

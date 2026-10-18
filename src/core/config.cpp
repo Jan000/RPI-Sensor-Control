@@ -118,6 +118,12 @@ void validate(const AppConfig& c) {
     if (c.server.port < 1 || c.server.port > 65535) {
         throw ConfigError("server.port ungültig");
     }
+    if (c.storage.flushIntervalS <= 0 || c.storage.rawIntervalS < 0) {
+        throw ConfigError("storage: Intervalle müssen positiv sein");
+    }
+    if (c.storage.rawRetentionDays < 1 || c.storage.aggregateRetentionDays < 1) {
+        throw ConfigError("storage: Aufbewahrungsdauer muss >= 1 Tag sein");
+    }
     if (c.notify.ntfy.enabled && c.notify.ntfy.topic.empty()) {
         throw ConfigError("notify.ntfy.topic ist erforderlich, wenn ntfy aktiviert ist");
     }
@@ -145,6 +151,7 @@ AppConfig parseConfig(std::string_view tomlText) {
     const auto& storage = sub(root, "storage");
     c.storage.path = get(storage, "path", c.storage.path.string());
     c.storage.flushIntervalS = get(storage, "flush_interval_s", c.storage.flushIntervalS);
+    c.storage.rawIntervalS = get(storage, "raw_interval_s", c.storage.rawIntervalS);
     c.storage.rawRetentionDays =
         static_cast<int>(get<int64_t>(storage, "raw_retention_days", c.storage.rawRetentionDays));
     c.storage.aggregateRetentionDays = static_cast<int>(
